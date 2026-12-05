@@ -1,0 +1,107 @@
+package com.betteropponentinfo;
+
+import java.awt.Graphics2D;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import net.runelite.client.config.ConfigManager;
+import net.runelite.client.ui.overlay.OverlayManager;
+
+/**
+ * The default group's frame. Its settings live in the normal RuneLite config panel.
+ */
+class DefaultGroupOverlay extends HpGroupOverlay
+{
+	// Key for the frame's saved position and size; never change it without migrating
+	static final String OVERLAY_NAME = "betteropponentinfo.group.default";
+
+	private final BetterOpponentInfoConfig config;
+	private final ConfigManager configManager;
+
+	DefaultGroupOverlay(BetterOpponentInfoPlugin plugin, BetterOpponentInfoConfig config, ConfigManager configManager,
+		OverlayManager overlayManager, BarRenderer renderer)
+	{
+		super(OVERLAY_NAME, plugin, overlayManager, renderer);
+		this.config = config;
+		this.configManager = configManager;
+	}
+
+	@Override
+	boolean isActive()
+	{
+		return true;
+	}
+
+	@Override
+	int configuredWidth()
+	{
+		return config.barWidth();
+	}
+
+	@Override
+	int configuredUnitHeight()
+	{
+		return config.barHeight();
+	}
+
+	@Override
+	void saveSize(int width, int unitHeight)
+	{
+		if (width != config.barWidth())
+		{
+			configManager.setConfiguration(BetterOpponentInfoConfig.GROUP, BetterOpponentInfoConfig.BAR_WIDTH_KEY, width);
+		}
+		if (unitHeight != config.barHeight())
+		{
+			configManager.setConfiguration(BetterOpponentInfoConfig.GROUP, BetterOpponentInfoConfig.BAR_HEIGHT_KEY, unitHeight);
+		}
+	}
+
+	@Override
+	int spacing()
+	{
+		return config.barSpacing();
+	}
+
+	@Override
+	GrowDirection growDirection()
+	{
+		return config.growDirection();
+	}
+
+	@Override
+	BarAlignment alignment()
+	{
+		return BarAlignment.CENTER;
+	}
+
+	@Override
+	List<FrameLayout.SlotSpec> reservedSlots(Graphics2D graphics)
+	{
+		int slots = config.multiCombat() ? config.maxBars() : 1;
+		FrameLayout.SlotSpec spec = slotSpec(graphics, null, plugin.getAppearance());
+		return Collections.nCopies(slots, spec);
+	}
+
+	@Override
+	List<PlacedBar> bars(boolean preview)
+	{
+		if (!preview)
+		{
+			return plugin.getDefaultGroupBars();
+		}
+		int count = config.multiCombat() ? config.maxBars() : 1;
+		List<PlacedBar> bars = new ArrayList<>(count);
+		for (int i = 0; i < count; i++)
+		{
+			bars.add(new PlacedBar(PreviewBars.sample(i, null), null, 0));
+		}
+		return bars;
+	}
+
+	@Override
+	BarAppearance appearance(PlacedBar bar)
+	{
+		return plugin.getAppearance();
+	}
+}
