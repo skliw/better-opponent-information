@@ -30,6 +30,10 @@ class BarAppearance
 	TextPosition namePosition;
 	TextPosition levelPosition;
 	TextPosition hpPosition;
+	TextPosition queuedPosition;
+	QueuedTextMode queuedText;
+	/** Queued damage text in the queued and party colours; false uses the text colour. */
+	boolean queuedTextColored;
 	HpDisplay hpDisplay;
 	BarFont font;
 	/** Installed font name, used when font is CUSTOM. */
@@ -57,6 +61,8 @@ class BarAppearance
 				return namePosition;
 			case LEVEL:
 				return levelPosition;
+			case QUEUED:
+				return queuedPosition;
 			default:
 				return hpPosition;
 		}
@@ -76,7 +82,7 @@ class BarAppearance
 
 	int textSize(BarText.Field field)
 	{
-		return field == BarText.Field.HP ? hpSize : nameSize;
+		return field == BarText.Field.HP || field == BarText.Field.QUEUED ? hpSize : nameSize;
 	}
 
 	boolean hasText(TextPosition.Row row)
@@ -109,6 +115,9 @@ class BarAppearance
 			.namePosition(config.namePosition())
 			.levelPosition(config.levelPosition())
 			.hpPosition(config.hpPosition())
+			.queuedPosition(config.queuedPosition())
+			.queuedText(config.queuedText())
+			.queuedTextColored(config.queuedTextColored())
 			.hpDisplay(config.hpDisplay())
 			.font(config.font())
 			.customFont(config.customFont())
@@ -191,6 +200,18 @@ class BarAppearance
 		if (overrides.getHpPosition() != null)
 		{
 			b.hpPosition(overrides.getHpPosition());
+		}
+		if (overrides.getQueuedPosition() != null)
+		{
+			b.queuedPosition(overrides.getQueuedPosition());
+		}
+		if (overrides.getQueuedText() != null)
+		{
+			b.queuedText(overrides.getQueuedText());
+		}
+		if (overrides.getQueuedTextColored() != null)
+		{
+			b.queuedTextColored(overrides.getQueuedTextColored());
 		}
 		if (overrides.getExtraBarPercent() != null)
 		{

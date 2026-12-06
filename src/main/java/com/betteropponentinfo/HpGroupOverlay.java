@@ -1,7 +1,9 @@
 package com.betteropponentinfo;
 
+import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Composite;
 import java.awt.Dimension;
 import java.awt.FontMetrics;
 import java.awt.Point;
@@ -87,6 +89,17 @@ abstract class HpGroupOverlay extends Overlay
 
 	abstract BarLayout layout();
 
+	/** Grow the frame, for drawing only, while text wouldn't fit. */
+	abstract boolean growToFit();
+
+	/** Make text smaller when it wouldn't fit. */
+	abstract boolean shrinkText();
+
+	/** What a bar does when its opponent dies; dead bars that are gone are already left out. */
+	abstract DeathMode deathMode();
+
+	abstract int fadeMs();
+
 	/** The slots the frame reserves room for, which decide its size. */
 	abstract List<FrameLayout.SlotSpec> reservedSlots(Graphics2D graphics);
 
@@ -109,7 +122,7 @@ abstract class HpGroupOverlay extends Overlay
 	@Override
 	public Dimension render(Graphics2D graphics)
 	{
-		if (!isActive())
+		if (!isActive() || !plugin.isBarsEnabled())
 		{
 			return null;
 		}
@@ -126,6 +139,10 @@ abstract class HpGroupOverlay extends Overlay
 		boolean vertical = layout() == BarLayout.VERTICAL;
 		Dimension frame = syncFrameSize(reserved, spacing, vertical);
 		noticeMove();
+		if (growToFit())
+		{
+			frame = grown(graphics, bars, reserved, frame, spacing, vertical);
+		}
 		if (vertical)
 		{
 			// A vertical group is the horizontal layout turned a quarter left: bars fill from the bottom, the first bar
@@ -174,11 +191,52 @@ abstract class HpGroupOverlay extends Overlay
 			BarAlignment anchor = member != null && member.getAnchor() != null ? member.getAnchor() : alignment;
 			barBounds.setBounds(FrameLayout.barX(frame.width, barWidth, anchor), slotTop + spec.getTextAbove(), barWidth, barHeight);
 			BarData bar = placed.getBar();
-			renderer.render(graphics, barBounds, bar, appearance, plugin.getBreakpoints(bar.getName(), appearance));
-			BarTextPainter.paint(graphics, barBounds, bar, appearance);
+			Composite before = graphics.getComposite();
+			if (bar.getDiedAt() > 0 && deathMode() == DeathMode.FADE)
+			{
+				float alpha = 1 - (System.currentTimeMillis() - bar.getDiedAt()) / (float) Math.max(1, fadeMs());
+				graphics.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0, Math.min(1, alpha))));
+			}
+			try
+			{
+				renderer.render(graphics, barBounds, bar, appearance, plugin.getBreakpoints(bar.getName(), appearance));
+				BarTextPainter.paint(graphics, barBounds, bar, appearance, false, shrinkText());
+			}
+			finally
+			{
+				graphics.setComposite(before);
+			}
 
 			cursor += slotHeight + spacing;
 		}
+	}
+
+	/**
+	 * @return the frame, wider and taller if any bar's text wouldn't fit at the set size. Only for drawing: the saved size,
+	 * and so dragging, stay as set, and the frame goes back once the text fits.
+	 */
+	private Dimension grown(Graphics2D graphics, List<PlacedBar> bars, List<FrameLayout.SlotSpec> reserved, Dimension frame,
+		int spacing, boolean vertical)
+	{
+		Dimension horizontal = vertical ? swap(frame) : frame;
+		int unit = FrameLayout.unitHeight(horizontal.height, spacing, reserved);
+		int width = horizontal.width;
+		int neededUnit = unit;
+		for (PlacedBar placed : bars)
+		{
+			BarAppearance appearance = appearance(placed);
+			FrameLayout.SlotSpec spec = slotSpec(graphics, placed.getMember(), appearance);
+			Dimension fit = BarTextPainter.fitSize(graphics, placed.getBar(), appearance, true);
+			width = Math.max(width, (int) Math.ceil(fit.width * 100.0 / Math.max(1, spec.getWidthPercent())));
+			neededUnit = Math.max(neededUnit, (int) Math.ceil(fit.height / Math.max(0.01, spec.getWeight())));
+		}
+		if (width == horizontal.width && neededUnit == unit)
+		{
+			return frame;
+		}
+		Dimension bigger = FrameLayout.frameSize(width, neededUnit, spacing, reserved);
+		bigger.height = Math.max(bigger.height, horizontal.height);
+		return vertical ? swap(bigger) : bigger;
 	}
 
 	/**

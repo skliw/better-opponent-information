@@ -22,6 +22,8 @@ class PartyQueuedDamage
 {
 	private final Client client;
 	private final PartyService partyService;
+	// Off when the player turns sharing off; what was sent is then cleared
+	private volatile boolean sharing = true;
 
 	// What was last sent, by NPC index, so only changes are sent
 	private final Map<Integer, Integer> sent = new HashMap<>();
@@ -54,8 +56,18 @@ class PartyQueuedDamage
 	 *
 	 * @param current queued damage by NPC index, right now
 	 */
+	void setSharing(boolean sharing)
+	{
+		this.sharing = sharing;
+	}
+
 	void share(Map<Integer, Integer> current)
 	{
+		if (!sharing)
+		{
+			// Tells members the damage is gone, then sends nothing more
+			current = java.util.Collections.emptyMap();
+		}
 		if (!partyService.isInParty())
 		{
 			sent.clear();

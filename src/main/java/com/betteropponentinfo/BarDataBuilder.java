@@ -133,6 +133,7 @@ class BarDataBuilder
 
 		return BarData.builder()
 			.key(BOSS_KEY_PREFIX + bossBar.getNpcId())
+			.npcId(bossBar.getNpcId())
 			.name(name)
 			.combatLevel(level)
 			.currentHp(bossBar.getCurrentHp())
@@ -158,7 +159,7 @@ class BarDataBuilder
 
 		int current;
 		int max;
-		if (npc.isDead())
+		if (opponent.checkDead(System.currentTimeMillis()))
 		{
 			current = 0;
 			max = known ? knownMax : 1;
@@ -180,9 +181,15 @@ class BarDataBuilder
 			max = opponent.getLastScale();
 			current = opponent.getLastRatio();
 		}
+		if (known && opponent.getDiedAt() == 0)
+		{
+			current = Math.max(0, current - queuedDamage.getLanded(npc));
+		}
 
 		return BarData.builder()
 			.key(npc)
+			.diedAt(opponent.getDiedAt())
+			.npcId(npc.getId())
 			.name(displayName(npc))
 			.combatLevel(npc.getCombatLevel())
 			.currentHp(current)
@@ -200,6 +207,73 @@ class BarDataBuilder
 			.build();
 	}
 
+	/**
+	 * A bar for an NPC's nameplate. Uses the boss bar's exact HP when it is the boss, else the game's overhead health
+	 * bar as last seen.
+	 *
+	 * @param ratio the last health ratio seen, or -1 if the game never showed its health bar
+	 * @param scale the matching health scale
+	 * @param dead true once the NPC has died; its bar then stays empty, whatever the game shows next
+	 */
+	BarData buildNameplate(NPC npc, int ratio, int scale, boolean dead)
+	{
+		BarData built = buildNameplateAlive(npc, ratio, scale);
+		return dead ? built.toBuilder().currentHp(0).queuedDamage(0).partyQueued(java.util.Collections.emptyList()).build() : built;
+	}
+
+	private BarData buildNameplateAlive(NPC npc, int ratio, int scale)
+	{
+		TrackedOpponent opponent = tracker.get(npc);
+		BarData.BarDataBuilder bar = BarData.builder()
+			.key(npc)
+			.npcId(npc.getId())
+			.name(displayName(npc))
+			.combatLevel(npc.getCombatLevel())
+			.target(tracker.isCurrentTarget(npc))
+			.engaged(opponent != null && opponent.isHitByMe())
+			.queuedDamage(queuedDamage.getQueued(npc))
+			.partyQueued(partyQueuedDamage.partsFor(npc));
+
+		if (bossBar.isShowing() && bossBar.isBoss(npc))
+		{
+			return bar.currentHp(bossBar.getCurrentHp())
+				.maxHp(bossBar.getMaxHp())
+				.hitpointsKnown(true)
+				.boss(true)
+				.build();
+		}
+
+		Integer knownMax = npcManager.getHealth(npc.getId());
+		boolean known = knownMax != null && knownMax > 0;
+		int current;
+		int max;
+		if (npc.isDead())
+		{
+			max = known ? knownMax : 1;
+			current = 0;
+		}
+		else if (scale <= 0 || ratio < 0)
+		{
+			max = known ? knownMax : 1;
+			current = max;
+		}
+		else if (known)
+		{
+			max = knownMax;
+			current = HealthMath.estimateHealth(ratio, scale, max);
+		}
+		else
+		{
+			max = scale;
+			current = ratio;
+		}
+		if (known && !npc.isDead())
+		{
+			current = Math.max(0, current - queuedDamage.getLanded(npc));
+		}
+		return bar.currentHp(current).maxHp(max).hitpointsKnown(known).build();
+	}
+
 	private BarData buildPlayerBar(TrackedOpponent opponent, Player player)
 	{
 		String name = playerName(player);
@@ -208,7 +282,7 @@ class BarDataBuilder
 
 		int current;
 		int max;
-		if (player.isDead())
+		if (opponent.checkDead(System.currentTimeMillis()))
 		{
 			current = 0;
 			max = known ? knownMax : 1;
@@ -228,9 +302,14 @@ class BarDataBuilder
 			max = opponent.getLastScale();
 			current = opponent.getLastRatio();
 		}
+		if (known && opponent.getDiedAt() == 0)
+		{
+			current = Math.max(0, current - queuedDamage.getLanded(player));
+		}
 
 		return BarData.builder()
 			.key(player)
+			.diedAt(opponent.getDiedAt())
 			.name(name)
 			.combatLevel(player.getCombatLevel())
 			.currentHp(current)

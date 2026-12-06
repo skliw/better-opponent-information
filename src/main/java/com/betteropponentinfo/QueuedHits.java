@@ -1,5 +1,7 @@
 package com.betteropponentinfo;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -14,8 +16,8 @@ class QueuedHits
 {
 	/** Hitpoints XP per point of damage is 4/3. */
 	static final double HP_XP_PER_DAMAGE = 4 / 3.0;
-	/** A queued hit that never lands (missed tick, despawn) is dropped after this many ticks. */
-	static final int TIMEOUT_TICKS = 10;
+	/** A queued hit that never shows a hitsplat is dropped after this many ticks; every projectile lands well before. */
+	static final int TIMEOUT_TICKS = 20;
 	/** Hits smaller than this aren't used to learn XP multipliers: rounding would throw the ratio off. */
 	static final int MIN_LEARN_DAMAGE = 12;
 
@@ -30,12 +32,11 @@ class QueuedHits
 		final int npcId;
 		final int queuedTick;
 		/** Damage worked out from XP, before the bonus XP multiplier. */
-		int rawDamage;
+		final int rawDamage;
 		/** Damage still to land, after the multiplier. */
 		int remaining;
 		int landed;
 		int lastLandTick = -1;
-		int drops = 1;
 		/** False once something makes this hit unusable for learning, such as other targets being hit. */
 		boolean clean = true;
 
@@ -48,7 +49,9 @@ class QueuedHits
 		}
 	}
 
-	private final Map<Object, Entry> entries = new HashMap<>();
+	// Each opponent's attacks still to land, oldest first: one per XP drop, so a fast weapon's next attack is kept
+	// while the one before it is still landing
+	private final Map<Object, Deque<Entry>> entries = new HashMap<>();
 	// Hitsplats that landed with no queued hit yet; the XP drop can arrive just after the hitsplat in the same tick
 	private final Map<Object, Integer> earlyLandings = new HashMap<>();
 	private int earlyLandingTick = -1;
@@ -68,7 +71,7 @@ class QueuedHits
 	}
 
 	/**
-	 * Queue a hit on an opponent.
+	 * Queue an attack on an opponent.
 	 *
 	 * @param npcId the NPC's ID for learning its multiplier, or -1 to never learn from it (players)
 	 * @param rawDamage damage worked out from XP, before the multiplier
@@ -80,18 +83,8 @@ class QueuedHits
 		{
 			return;
 		}
-		Entry entry = entries.get(key);
-		if (entry == null)
-		{
-			entry = new Entry(npcId, tick, rawDamage, damage);
-			entries.put(key, entry);
-		}
-		else
-		{
-			entry.rawDamage += rawDamage;
-			entry.remaining += damage;
-			entry.drops++;
-		}
+		Entry entry = new Entry(npcId, tick, rawDamage, damage);
+		entries.computeIfAbsent(key, k -> new ArrayDeque<>()).addLast(entry);
 
 		if (tick == earlyLandingTick)
 		{
@@ -104,14 +97,24 @@ class QueuedHits
 	}
 
 	/**
-	 * One of the player's hitsplats landed.
+	 * One of the player's hitsplats landed. It counts against the oldest attack that still has damage to land, so a
+	 * multi-hit attack counts down, and the next attack waits for its own hitsplats.
 	 */
 	void onHitsplat(Object key, int amount, int tick)
 	{
-		Entry entry = entries.get(key);
-		if (entry != null)
+		Deque<Entry> queue = entries.get(key);
+		if (queue != null && !queue.isEmpty())
 		{
-			land(entry, amount, tick);
+			Entry target = queue.peekFirst();
+			for (Entry entry : queue)
+			{
+				if (entry.remaining > 0)
+				{
+					target = entry;
+					break;
+				}
+			}
+			land(target, amount, tick);
 			return;
 		}
 
@@ -122,9 +125,12 @@ class QueuedHits
 		}
 		earlyLandings.merge(key, amount, Integer::sum);
 		// Another target was hit while these were queued (AoE, bounces): they can't be trusted for learning
-		for (Entry other : entries.values())
+		for (Deque<Entry> others : entries.values())
 		{
-			other.clean = false;
+			for (Entry other : others)
+			{
+				other.clean = false;
+			}
 		}
 	}
 
@@ -136,24 +142,33 @@ class QueuedHits
 	}
 
 	/**
-	 * Drop hits that have landed (a tick after their last hitsplat, so multi-hit attacks finish) or timed out.
+	 * Drop attacks that have landed (a tick after their last hitsplat, so multi-hit attacks finish) or timed out.
+	 * Later attacks on the same opponent stay until their own hitsplats land.
 	 */
 	void onTick(int tick)
 	{
-		for (Iterator<Entry> it = entries.values().iterator(); it.hasNext(); )
+		for (Iterator<Deque<Entry>> queues = entries.values().iterator(); queues.hasNext(); )
 		{
-			Entry entry = it.next();
-			if (entry.lastLandTick >= 0 && tick > entry.lastLandTick)
+			Deque<Entry> queue = queues.next();
+			for (Iterator<Entry> it = queue.iterator(); it.hasNext(); )
 			{
-				it.remove();
-				if (entry.clean && entry.drops == 1 && entry.npcId >= 0 && entry.landed >= MIN_LEARN_DAMAGE)
+				Entry entry = it.next();
+				if (entry.lastLandTick >= 0 && tick > entry.lastLandTick)
 				{
-					learner.learn(entry.npcId, entry.rawDamage, entry.landed);
+					it.remove();
+					if (entry.clean && entry.npcId >= 0 && entry.landed >= MIN_LEARN_DAMAGE)
+					{
+						learner.learn(entry.npcId, entry.rawDamage, entry.landed);
+					}
+				}
+				else if (tick - entry.queuedTick > TIMEOUT_TICKS)
+				{
+					it.remove();
 				}
 			}
-			else if (tick - entry.queuedTick > TIMEOUT_TICKS)
+			if (queue.isEmpty())
 			{
-				it.remove();
+				queues.remove();
 			}
 		}
 	}
@@ -163,8 +178,17 @@ class QueuedHits
 	 */
 	int get(Object key)
 	{
-		Entry entry = entries.get(key);
-		return entry != null ? Math.max(0, entry.remaining) : 0;
+		Deque<Entry> queue = entries.get(key);
+		if (queue == null)
+		{
+			return 0;
+		}
+		int total = 0;
+		for (Entry entry : queue)
+		{
+			total += Math.max(0, entry.remaining);
+		}
+		return total;
 	}
 
 	/**
@@ -172,11 +196,12 @@ class QueuedHits
 	 */
 	void forEach(java.util.function.BiConsumer<Object, Integer> action)
 	{
-		for (Map.Entry<Object, Entry> entry : entries.entrySet())
+		for (Object key : entries.keySet())
 		{
-			if (entry.getValue().remaining > 0)
+			int damage = get(key);
+			if (damage > 0)
 			{
-				action.accept(entry.getKey(), entry.getValue().remaining);
+				action.accept(key, damage);
 			}
 		}
 	}

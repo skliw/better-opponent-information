@@ -216,7 +216,7 @@ class OpponentTracker
 		return local != null && local.getInteracting() == actor;
 	}
 
-	private TrackedOpponent get(Actor actor)
+	TrackedOpponent get(Actor actor)
 	{
 		return actor == null ? null : opponents.get(actor);
 	}

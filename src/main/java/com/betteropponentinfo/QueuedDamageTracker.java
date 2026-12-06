@@ -34,6 +34,21 @@ class QueuedDamageTracker
 	private final QueuedHits hits;
 	private final PartyQueuedDamage party;
 
+	// How many game ticks a landed hit stays off the bar while the game's health bar catches up
+	private static final int LANDED_HOLD_TICKS = 2;
+
+	/**
+	 * The player's hits that have landed but that the game's health bar may not show yet.
+	 */
+	private static final class Landed
+	{
+		int damage;
+		int ratio;
+		int tick;
+	}
+
+	private final Map<Actor, Landed> landed = new HashMap<>();
+
 	private int lastHitpointsXp = -1;
 	private int lastSpecEnergy = -1;
 
@@ -85,12 +100,26 @@ class QueuedDamageTracker
 		if (mine)
 		{
 			hits.onHitsplat(actor, amount, client.getTickCount());
+			if (amount > 0)
+			{
+				Landed hit = landed.get(actor);
+				if (hit == null || hit.ratio != actor.getHealthRatio())
+				{
+					hit = new Landed();
+					landed.put(actor, hit);
+				}
+				hit.damage += amount;
+				hit.ratio = actor.getHealthRatio();
+				hit.tick = client.getTickCount();
+			}
 			shareWithParty();
 		}
 	}
 
 	void onGameTick()
 	{
+		int tick = client.getTickCount();
+		landed.values().removeIf(hit -> tick - hit.tick > LANDED_HOLD_TICKS);
 		hits.onTick(client.getTickCount());
 		lastSpecEnergy = client.getVarpValue(VarPlayerID.SA_ENERGY);
 		shareWithParty();
@@ -99,6 +128,7 @@ class QueuedDamageTracker
 	void onDespawn(Actor actor)
 	{
 		hits.remove(actor);
+		landed.remove(actor);
 	}
 
 	/**
@@ -124,7 +154,28 @@ class QueuedDamageTracker
 	{
 		hits.clear();
 		lastHitpointsXp = -1;
+		landed.clear();
 		lastSpecEnergy = -1;
+	}
+
+	/**
+	 * @return damage from the player's hits that have just landed on this opponent but that the game's health bar doesn't
+	 * show yet. Taking it off the bar stops it jumping back up between the queued damage clearing and the health bar
+	 * updating. Zero once the health bar changes, or after a couple of ticks.
+	 */
+	int getLanded(Actor actor)
+	{
+		Landed hit = landed.get(actor);
+		if (hit == null)
+		{
+			return 0;
+		}
+		if (actor.getHealthRatio() != hit.ratio)
+		{
+			landed.remove(actor);
+			return 0;
+		}
+		return hit.damage;
 	}
 
 	/**

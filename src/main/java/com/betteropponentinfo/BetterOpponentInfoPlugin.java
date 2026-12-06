@@ -1,5 +1,7 @@
 package com.betteropponentinfo;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
 import com.google.inject.Provides;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -111,7 +113,14 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 	@Inject
 	private ShapedBarRenderer renderer;
 
+	@Inject
+	private Gson gson;
+
+	@Inject
+	private GameHealthBars gameHealthBars;
+
 	private DefaultGroupOverlay defaultGroupOverlay;
+	private NameplateOverlay nameplateOverlay;
 	private final Map<String, CustomGroupOverlay> customOverlays = new ConcurrentHashMap<>();
 
 	private GroupsPanel panel;
@@ -130,6 +139,39 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 	private final Map<Object, BarAppearance> appearanceCache = new IdentityHashMap<>();
 
 	private volatile Map<String, float[]> breakpoints = Collections.emptyMap();
+
+	// NPC lists, read from config; replaced (not changed) when edited
+	private volatile NpcFilter barAllow = NpcFilter.EMPTY;
+	private volatile NpcFilter barDeny = NpcFilter.EMPTY;
+	@Getter(AccessLevel.PACKAGE)
+	private volatile NpcFilter nameplateAllow = NpcFilter.EMPTY;
+	@Getter(AccessLevel.PACKAGE)
+	private volatile NpcFilter nameplateDeny = NpcFilter.EMPTY;
+	// Changes identity whenever the nameplate lists change, so cached decisions are dropped
+	@Getter(AccessLevel.PACKAGE)
+	private volatile Object nameplateLists = new Object();
+
+	// Nameplate style: its own overrides on top of the nameplate preset and the global appearance
+	private volatile BarOverrides nameplateOverrides = new BarOverrides();
+	private BarAppearance nameplateAppearance;
+	private BarAppearance nameplateAppearanceBase;
+	private BarOverrides nameplateAppearanceOverrides;
+	// The player's own nameplate: its style on top of the nameplate appearance
+	private volatile BarOverrides selfOverrides = new BarOverrides();
+	private BarAppearance selfAppearance;
+	private BarAppearance selfAppearanceBase;
+	private BarOverrides selfAppearanceOverrides;
+
+	// Per-group nameplate appearances, and the groups that have frames; rebuilt when groups change
+	private final Map<HpGroup, BarAppearance> groupNameplateAppearances = new IdentityHashMap<>();
+	private BarAppearance groupNameplateBase;
+	private List<HpGroup> groupNameplateGroups;
+	private volatile List<HpGroup> framedGroups = Collections.emptyList();
+	private volatile List<HpGroup> framedSource;
+
+	// Group lookup for nameplates, rebuilt when groups change
+	private GroupAssigner.Index groupIndex;
+	private List<HpGroup> groupIndexGroups;
 
 	// Only warn once per session that the game's boss bar setting is off
 	private boolean warnedGameSetting;
@@ -154,6 +196,9 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 		migrateSettings();
 		appearance = BarAppearance.from(config);
 		loadBreakpoints();
+		loadLists();
+		loadNameplateStyle();
+		partyQueuedDamage.setSharing(config.shareQueuedDamage());
 
 		xpMultipliers.load();
 		wsClient.registerMessage(QueuedHitUpdate.class);
@@ -162,6 +207,11 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 
 		defaultGroupOverlay = new DefaultGroupOverlay(this, config, configManager, overlayManager, renderer);
 		overlayManager.add(defaultGroupOverlay);
+		nameplateOverlay = new NameplateOverlay(this, config, client, tracker, bossBar, barDataBuilder, renderer,
+			gameHealthBars);
+		overlayManager.add(nameplateOverlay);
+		clientThread.invoke(this::addSpawnedNpcs);
+		clientThread.invoke(this::updateGameHealthBars);
 		syncCustomOverlays();
 		clientThread.invoke(this::rescanNearby);
 
@@ -195,6 +245,11 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 
 		overlayManager.remove(defaultGroupOverlay);
 		defaultGroupOverlay = null;
+		overlayManager.remove(nameplateOverlay);
+		NameplateOverlay nameplates = nameplateOverlay;
+		nameplateOverlay = null;
+		clientThread.invoke(nameplates::clear);
+		clientThread.invoke(() -> gameHealthBars.setHidden(false));
 		for (CustomGroupOverlay overlay : customOverlays.values())
 		{
 			overlayManager.remove(overlay);
@@ -282,6 +337,14 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 		}
 
 		appearance = BarAppearance.from(config);
+		loadLists();
+		partyQueuedDamage.setSharing(config.shareQueuedDamage());
+		clientThread.invoke(this::updateGameHealthBars);
+		if (BetterOpponentInfoConfig.NAMEPLATE_STYLE_KEY.equals(event.getKey())
+			|| BetterOpponentInfoConfig.SELF_STYLE_KEY.equals(event.getKey()))
+		{
+			loadNameplateStyle();
+		}
 		if (BetterOpponentInfoConfig.BREAKPOINTS_KEY.equals(event.getKey()))
 		{
 			loadBreakpoints();
@@ -343,8 +406,13 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 				partyQueuedDamage.clear();
 				defaultGroupBars = Collections.emptyList();
 				customGroupBars = Collections.emptyMap();
+				if (nameplateOverlay != null)
+				{
+					nameplateOverlay.clear();
+				}
 				break;
 			case LOGGED_IN:
+				updateGameHealthBars();
 				tipIfOpponentInfoOn();
 				break;
 			default:
@@ -441,7 +509,11 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 	public void onNpcSpawned(NpcSpawned event)
 	{
 		NPC npc = event.getNpc();
-		if (GroupAssigner.showsNearby(groupStore.getGroups(), BarDataBuilder.displayName(npc)))
+		if (nameplateOverlay != null)
+		{
+			nameplateOverlay.add(npc);
+		}
+		if (GroupAssigner.showsNearby(framedGroups(), BarDataBuilder.displayName(npc)))
 		{
 			tracker.setNearby(npc, true);
 		}
@@ -457,7 +529,7 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 		{
 			return;
 		}
-		List<HpGroup> groups = groupStore.getGroups();
+		List<HpGroup> groups = framedGroups();
 		for (NPC npc : client.getTopLevelWorldView().npcs())
 		{
 			tracker.setNearby(npc, GroupAssigner.showsNearby(groups, BarDataBuilder.displayName(npc)));
@@ -468,6 +540,10 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 	public void onNpcDespawned(NpcDespawned event)
 	{
 		tracker.onDespawn(event.getNpc());
+		if (nameplateOverlay != null)
+		{
+			nameplateOverlay.remove(event.getNpc());
+		}
 		queuedDamage.onDespawn(event.getNpc());
 		partyQueuedDamage.onDespawn(event.getNpc());
 	}
@@ -497,14 +573,21 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 	{
 		tracker.onClientTick();
 		List<BarData> bars = barDataBuilder.buildAll();
+		dropDeadBars(bars);
 		lastBuiltBars = bars;
 		bars.stream().min(GroupAssigner.SINGLE_BAR_ORDER).map(BarData::getName)
 			.filter(name -> !name.isEmpty()).ifPresent(name -> lastOpponentName = name);
 		int tick = tracker.getTickCount();
-		GroupAssigner.Result result = GroupAssigner.assign(bars, groupStore.getGroups(), tick);
+		GroupAssigner.Result result = GroupAssigner.assign(bars, framedGroups(), tick);
 		customGroupBars = result.byGroup;
 		int keepSeconds = config.keepBarsSeconds();
 		result.unassigned.removeIf(bar -> !GroupAssigner.isRecent(bar, keepSeconds, tick));
+		NpcFilter allow = barAllow;
+		NpcFilter deny = barDeny;
+		if (!allow.isEmpty() || !deny.isEmpty())
+		{
+			result.unassigned.removeIf(bar -> !NpcFilter.allows(allow, deny, bar.getName(), bar.getNpcId()));
+		}
 		defaultGroupBars = GroupAssigner.selectDefault(result.unassigned,
 			config.multiCombat(), config.trackMode(), config.sortMode(), config.maxBars());
 	}
@@ -532,14 +615,34 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 	{
 		if (event.getScriptId() == ScriptID.HP_HUD_UPDATE)
 		{
-			bossBar.update();
+			updateBossBar();
 		}
 	}
 
 	@Subscribe
 	public void onBeforeRender(BeforeRender event)
 	{
-		bossBar.update();
+		updateBossBar();
+	}
+
+	/**
+	 * Hide the game's boss bar only while our bars are on and set to replace it; otherwise hand it back.
+	 */
+	private void updateBossBar()
+	{
+		if (config.showBars() && config.replaceBossBar())
+		{
+			bossBar.update();
+		}
+		else
+		{
+			bossBar.restore();
+		}
+	}
+
+	boolean isBarsEnabled()
+	{
+		return config.showBars();
 	}
 
 	@Subscribe
@@ -556,7 +659,7 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 	 */
 	private void warnIfGameSettingOff()
 	{
-		if (warnedGameSetting || client.getGameState() != GameState.LOGGED_IN || !bossBar.isGameSettingOff())
+		if (warnedGameSetting || client.getGameState() != GameState.LOGGED_IN || !config.showBars() || !bossBar.isGameSettingOff())
 		{
 			return;
 		}
@@ -571,7 +674,7 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 	 */
 	private void tipIfOpponentInfoOn()
 	{
-		if (tippedOpponentInfo || client.getGameState() != GameState.LOGGED_IN)
+		if (tippedOpponentInfo || client.getGameState() != GameState.LOGGED_IN || !config.showBars())
 		{
 			return;
 		}
@@ -660,6 +763,281 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 			return groupAppearance;
 		}
 		return appearanceCache.computeIfAbsent(member, m -> groupAppearance.with(member.getOverrides()));
+	}
+
+	// Nameplates and NPC lists
+
+	/**
+	 * How nameplates look before the player styles them: small, with HP above the bar and the engaged marker before
+	 * it. Global settings fill in everything else.
+	 */
+	static final BarOverrides NAMEPLATE_PRESET = new BarOverrides();
+
+	static
+	{
+		NAMEPLATE_PRESET.setNamePosition(TextPosition.HIDDEN);
+		NAMEPLATE_PRESET.setLevelPosition(TextPosition.HIDDEN);
+		NAMEPLATE_PRESET.setMarkerPosition(TextPosition.ABOVE_CENTER);
+		NAMEPLATE_PRESET.setHpPosition(TextPosition.ABOVE_CENTER);
+		NAMEPLATE_PRESET.setHpFormat(HpDisplay.PERCENTAGE);
+		NAMEPLATE_PRESET.setNameSize(12);
+		NAMEPLATE_PRESET.setHpSize(12);
+		NAMEPLATE_PRESET.setBorderWidth(1);
+	}
+
+	private String loadedBarAllow;
+	private String loadedBarDeny;
+	private String loadedNameplateAllow;
+	private String loadedNameplateDeny;
+
+	/**
+	 * Read the NPC lists, re-parsing only those that changed.
+	 */
+	private void loadLists()
+	{
+		String text = config.barAllowList();
+		if (!text.equals(loadedBarAllow))
+		{
+			loadedBarAllow = text;
+			barAllow = NpcFilter.parse(text);
+		}
+		text = config.barDenyList();
+		if (!text.equals(loadedBarDeny))
+		{
+			loadedBarDeny = text;
+			barDeny = NpcFilter.parse(text);
+		}
+		boolean changed = false;
+		text = config.nameplateAllowList();
+		if (!text.equals(loadedNameplateAllow))
+		{
+			loadedNameplateAllow = text;
+			nameplateAllow = NpcFilter.parse(text);
+			changed = true;
+		}
+		text = config.nameplateDenyList();
+		if (!text.equals(loadedNameplateDeny))
+		{
+			loadedNameplateDeny = text;
+			nameplateDeny = NpcFilter.parse(text);
+			changed = true;
+		}
+		if (changed)
+		{
+			nameplateLists = new Object();
+		}
+	}
+
+	private void loadNameplateStyle()
+	{
+		nameplateOverrides = parseNameplateStyle(gson, config.nameplateStyle());
+		selfOverrides = parseNameplateStyle(gson, config.nameplateSelfStyle());
+	}
+
+	/**
+	 * @return the nameplate style saved as JSON, or no overrides if there is none or it can't be read
+	 */
+	static BarOverrides parseNameplateStyle(Gson gson, String json)
+	{
+		if (json == null || json.trim().isEmpty())
+		{
+			return new BarOverrides();
+		}
+		try
+		{
+			BarOverrides parsed = gson.fromJson(json, BarOverrides.class);
+			return parsed != null ? parsed : new BarOverrides();
+		}
+		catch (JsonParseException e)
+		{
+			log.debug("Could not read the nameplate style", e);
+			return new BarOverrides();
+		}
+	}
+
+	/**
+	 * @return a copy of the player's nameplate style, for the panel to edit
+	 */
+	BarOverrides getNameplateOverrides()
+	{
+		return nameplateOverrides.copy();
+	}
+
+	/**
+	 * Save the nameplate style; no overrides clears it.
+	 */
+	void saveNameplateStyle(BarOverrides style)
+	{
+		saveStyle(BetterOpponentInfoConfig.NAMEPLATE_STYLE_KEY, style);
+	}
+
+	/**
+	 * @return a copy of the style of the player's own nameplate, for the panel to edit
+	 */
+	BarOverrides getSelfNameplateOverrides()
+	{
+		return selfOverrides.copy();
+	}
+
+	/**
+	 * Save the style of the player's own nameplate; no overrides clears it.
+	 */
+	void saveSelfNameplateStyle(BarOverrides style)
+	{
+		saveStyle(BetterOpponentInfoConfig.SELF_STYLE_KEY, style);
+	}
+
+	private void saveStyle(String key, BarOverrides style)
+	{
+		if (style.isEmpty())
+		{
+			configManager.unsetConfiguration(BetterOpponentInfoConfig.GROUP, key);
+		}
+		else
+		{
+			configManager.setConfiguration(BetterOpponentInfoConfig.GROUP, key, gson.toJson(style));
+		}
+	}
+
+	/**
+	 * @return the appearance of the player's own nameplate: the nameplate appearance, then its own style
+	 */
+	BarAppearance getSelfNameplateAppearance()
+	{
+		BarAppearance base = getNameplateAppearance();
+		BarOverrides overrides = selfOverrides;
+		if (base != selfAppearanceBase || overrides != selfAppearanceOverrides)
+		{
+			selfAppearanceBase = base;
+			selfAppearanceOverrides = overrides;
+			selfAppearance = base.with(overrides);
+		}
+		return selfAppearance;
+	}
+
+	/**
+	 * @return the nameplate appearance: global settings, then the nameplate preset, then the player's nameplate style
+	 */
+	BarAppearance getNameplateAppearance()
+	{
+		BarAppearance base = appearance;
+		BarOverrides overrides = nameplateOverrides;
+		if (base != nameplateAppearanceBase || overrides != nameplateAppearanceOverrides)
+		{
+			nameplateAppearanceBase = base;
+			nameplateAppearanceOverrides = overrides;
+			nameplateAppearance = base.with(NAMEPLATE_PRESET).with(overrides);
+		}
+		return nameplateAppearance;
+	}
+
+	/**
+	 * @return a lookup of which group takes an NPC, rebuilt when groups change. Client thread only.
+	 */
+	GroupAssigner.Index getGroupIndex()
+	{
+		List<HpGroup> groups = groupStore.getGroups();
+		if (groups != groupIndexGroups)
+		{
+			groupIndexGroups = groups;
+			groupIndex = GroupAssigner.index(groups);
+		}
+		return groupIndex;
+	}
+
+	/**
+	 * Nameplates track NPCs from spawn events; pick up the ones already there when the plugin starts.
+	 */
+	private void addSpawnedNpcs()
+	{
+		if (nameplateOverlay == null || client.getTopLevelWorldView() == null)
+		{
+			return;
+		}
+		for (NPC npc : client.getTopLevelWorldView().npcs())
+		{
+			nameplateOverlay.addExisting(npc);
+		}
+	}
+
+	/**
+	 * Hide the game's overhead health bars while nameplates are on and the player asked for it. Client thread only.
+	 */
+	private void updateGameHealthBars()
+	{
+		gameHealthBars.setHidden(config.nameplates() && config.hideGameHpBars());
+	}
+
+	/**
+	 * @return the nameplate appearance for an NPC in this group (null for none): the group's nameplate style on top
+	 * of the NPC nameplates card's
+	 */
+	BarAppearance getNameplateAppearance(HpGroup group)
+	{
+		BarAppearance base = getNameplateAppearance();
+		if (group == null || group.getNameplateStyle().isEmpty())
+		{
+			return base;
+		}
+		List<HpGroup> groups = groupStore.getGroups();
+		if (base != groupNameplateBase || groups != groupNameplateGroups)
+		{
+			groupNameplateAppearances.clear();
+			groupNameplateBase = base;
+			groupNameplateGroups = groups;
+		}
+		return groupNameplateAppearances.computeIfAbsent(group, g -> base.with(g.getNameplateStyle()));
+	}
+
+	/**
+	 * Leave out bars of dead opponents that their frame hides at once, or has finished fading.
+	 */
+	private void dropDeadBars(List<BarData> bars)
+	{
+		long now = System.currentTimeMillis();
+		GroupAssigner.Index index = null;
+		for (java.util.Iterator<BarData> it = bars.iterator(); it.hasNext(); )
+		{
+			BarData bar = it.next();
+			if (bar.getDiedAt() == 0)
+			{
+				continue;
+			}
+			if (index == null)
+			{
+				index = GroupAssigner.index(framedGroups());
+			}
+			HpGroup group = index.findGroup(bar);
+			DeathMode mode = group != null ? group.getDeath() : config.barDeath();
+			int fade = group != null ? group.getFadeMs() : config.barFadeMs();
+			if (mode == DeathMode.HIDE || mode == DeathMode.FADE && now - bar.getDiedAt() >= fade)
+			{
+				it.remove();
+			}
+		}
+	}
+
+	/**
+	 * @return groups that have a frame. Groups with Show frame off only style nameplates, so their opponents' bars stay
+	 * in the Default group.
+	 */
+	private List<HpGroup> framedGroups()
+	{
+		List<HpGroup> groups = groupStore.getGroups();
+		if (groups != framedSource)
+		{
+			List<HpGroup> framed = new ArrayList<>();
+			for (HpGroup group : groups)
+			{
+				if (group.isShowFrame())
+				{
+					framed.add(group);
+				}
+			}
+			framedGroups = Collections.unmodifiableList(framed);
+			framedSource = groups;
+		}
+		return framedGroups;
 	}
 
 	// Breakpoints

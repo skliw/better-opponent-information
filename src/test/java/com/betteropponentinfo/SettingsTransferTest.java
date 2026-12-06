@@ -104,6 +104,8 @@ public class SettingsTransferTest
 		assertFalse(SettingsTransfer.keys().contains("preview"));
 		assertFalse(SettingsTransfer.keys().contains("dragHintSeen"));
 		assertFalse(SettingsTransfer.keys().contains(GroupStore.CONFIG_KEY));
+		assertTrue(SettingsTransfer.keys().containsAll(java.util.Arrays.asList("nameplateHover", "keepMyGameHpBar",
+			"keepPlayersGameHpBars", "queuedPosition", "queuedText", "queuedTextColored")));
 	}
 
 	@Test
@@ -126,6 +128,9 @@ public class SettingsTransferTest
 
 		overrides.setTextShadow(false);
 		overrides.setBreakpointGap(4);
+		overrides.setQueuedPosition(TextPosition.BELOW_RIGHT);
+		overrides.setQueuedText(QueuedTextMode.SEPARATE);
+		overrides.setQueuedTextColored(false);
 		BarOverrides copy = overrides.copy();
 		assertEquals(overrides, copy);
 		copy.clear();
@@ -142,6 +147,65 @@ public class SettingsTransferTest
 		BarAppearance appearance = GlobalSettings.factoryAppearance().with(overrides);
 		assertFalse(appearance.isTextShadow());
 		assertEquals(5, appearance.getBreakpointGap());
+	}
+
+	@Test
+	public void readsNameplateSettingsAndStyle() throws Exception
+	{
+		SettingsTransfer.Parsed parsed = parse("{\"format\":\"better-opponent-information\","
+			+ "\"settings\":{\"nameplates\":true,\"nameplateAnchor\":\"HEAD\",\"nameplateDenyList\":\"Goblin\"},"
+			+ "\"nameplateStyle\":{\"healthColor\":\"#FF0000FF\",\"shape\":\"SLIM\"},"
+			+ "\"groups\":[{\"name\":\"A\",\"nameplates\":\"OFF\"}]}");
+		assertEquals(true, parsed.settings.get("nameplates"));
+		assertEquals(NameplateAnchor.HEAD, parsed.settings.get("nameplateAnchor"));
+		assertEquals("Goblin", parsed.settings.get("nameplateDenyList"));
+		assertEquals(Integer.valueOf(Color.BLUE.getRGB()), parsed.nameplateStyle.getHealthColor());
+		assertEquals(BarShape.SLIM, parsed.nameplateStyle.getShape());
+		assertEquals(GroupNameplates.OFF, parsed.groups.get(0).getNameplates());
+
+		// Groups from before nameplates get the default switch
+		assertEquals(GroupNameplates.DEFAULT,
+			parse("{\"format\":\"better-opponent-information\",\"groups\":[{\"name\":\"B\"}]}").groups.get(0).getNameplates());
+		assertTrue(importError("{\"format\":\"better-opponent-information\",\"nameplateStyle\":[1]}")
+			.contains("nameplateStyle"));
+
+		HpGroup styled = parse("{\"format\":\"better-opponent-information\",\"groups\":[{\"name\":\"C\",\"showFrame\":false,"
+			+ "\"nameplateStyle\":{\"healthColor\":\"#FFFF0000\"}}]}").groups.get(0);
+		assertFalse(styled.isShowFrame());
+		assertEquals(Integer.valueOf(Color.RED.getRGB()), styled.getNameplateStyle().getHealthColor());
+		assertTrue(parse("{\"format\":\"better-opponent-information\",\"groups\":[{\"name\":\"D\"}]}").groups.get(0).isShowFrame());
+
+		// Your own nameplate's style and Show setting
+		SettingsTransfer.Parsed self = parse("{\"format\":\"better-opponent-information\",\"settings\":{\"nameplateSelfShow\":\"DAMAGED\"},"
+			+ "\"nameplateSelfStyle\":{\"healthColor\":\"#FF00FF00\"}}");
+		assertEquals(SelfNameplateMode.DAMAGED, self.settings.get("nameplateSelfShow"));
+		assertEquals(Integer.valueOf(Color.GREEN.getRGB()), self.selfStyle.getHealthColor());
+		assertNull(parsed.selfStyle);
+		assertTrue(importError("{\"format\":\"better-opponent-information\",\"nameplateSelfStyle\":5}")
+			.contains("nameplateSelfStyle"));
+	}
+
+	@Test
+	public void groupDeathSettings() throws Exception
+	{
+		HpGroup plain = parse("{\"format\":\"better-opponent-information\",\"groups\":[{\"name\":\"A\"}]}").groups.get(0);
+		assertEquals(DeathMode.KEEP, plain.getDeath());
+		assertEquals(HpGroup.DEFAULT_FADE_MS, plain.getFadeMs());
+		HpGroup fading = parse("{\"format\":\"better-opponent-information\",\"groups\":[{\"name\":\"B\",\"death\":\"FADE\","
+			+ "\"fadeMs\":99999}]}").groups.get(0);
+		assertEquals(DeathMode.FADE, fading.getDeath());
+		assertEquals(HpGroup.MAX_FADE_MS, fading.getFadeMs());
+	}
+
+	@Test
+	public void nameplateStyleReadsBack()
+	{
+		Gson gson = new Gson();
+		BarOverrides style = new BarOverrides();
+		style.setHpPosition(TextPosition.INSIDE_CENTER);
+		assertEquals(style, BetterOpponentInfoPlugin.parseNameplateStyle(gson, gson.toJson(style)));
+		assertTrue(BetterOpponentInfoPlugin.parseNameplateStyle(gson, "not json {").isEmpty());
+		assertTrue(BetterOpponentInfoPlugin.parseNameplateStyle(gson, "").isEmpty());
 	}
 
 	@Test

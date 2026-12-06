@@ -44,6 +44,9 @@ class SettingsTransfer
 	{
 		// Behaviour
 		KEYS.put("autoPreview", Boolean.class);
+		KEYS.put("showBars", Boolean.class);
+		KEYS.put("replaceBossBar", Boolean.class);
+		KEYS.put("shareQueuedDamage", Boolean.class);
 		KEYS.put(BetterOpponentInfoConfig.KEEP_BARS_KEY, Integer.class);
 		KEYS.put("queuedDamage", Boolean.class);
 		KEYS.put("showPlayers", Boolean.class);
@@ -79,11 +82,41 @@ class SettingsTransfer
 		KEYS.put("namePosition", TextPosition.class);
 		KEYS.put("levelPosition", TextPosition.class);
 		KEYS.put("hpPosition", TextPosition.class);
+		KEYS.put("queuedPosition", TextPosition.class);
+		KEYS.put("queuedText", QueuedTextMode.class);
+		KEYS.put("queuedTextColored", Boolean.class);
 		KEYS.put("hpDisplay", HpDisplay.class);
 		KEYS.put("font", BarFont.class);
 		KEYS.put("customFont", String.class);
 		KEYS.put("nameTextSize", Integer.class);
 		KEYS.put("hpTextSize", Integer.class);
+
+		KEYS.put(BetterOpponentInfoConfig.BAR_ALLOW_KEY, String.class);
+		KEYS.put(BetterOpponentInfoConfig.BAR_DENY_KEY, String.class);
+
+		KEYS.put("nameplates", Boolean.class);
+		KEYS.put("nameplateShowFor", NameplateTarget.class);
+		KEYS.put(BetterOpponentInfoConfig.NAMEPLATE_ALLOW_KEY, String.class);
+		KEYS.put(BetterOpponentInfoConfig.NAMEPLATE_DENY_KEY, String.class);
+		KEYS.put("nameplateHideFull", Boolean.class);
+		KEYS.put("nameplateHover", Boolean.class);
+		KEYS.put("nameplateSelfShow", SelfNameplateMode.class);
+		KEYS.put("keepMyGameHpBar", Boolean.class);
+		KEYS.put("keepPlayersGameHpBars", Boolean.class);
+		KEYS.put("nameplateDeath", DeathMode.class);
+		KEYS.put("nameplateFadeMs", Integer.class);
+		KEYS.put("nameplateSelf", Boolean.class);
+		KEYS.put("hideGameHpBars", Boolean.class);
+		KEYS.put("nameplateAnchor", NameplateAnchor.class);
+		KEYS.put("nameplateOffset", Integer.class);
+		KEYS.put("nameplateWidth", Integer.class);
+		KEYS.put("nameplateHeight", Integer.class);
+		KEYS.put("nameplateStack", Boolean.class);
+		KEYS.put("nameplateAutoSize", Boolean.class);
+		KEYS.put("growToFit", Boolean.class);
+		KEYS.put("barDeath", DeathMode.class);
+		KEYS.put("barFadeMs", Integer.class);
+		KEYS.put("shrinkText", Boolean.class);
 	}
 
 	/** An import that couldn't be read; the message says why, in plain words. */
@@ -95,14 +128,72 @@ class SettingsTransfer
 		}
 	}
 
+	private void exportStyle(JsonObject root, String name, String key)
+	{
+		BarOverrides style = BetterOpponentInfoPlugin.parseNameplateStyle(compactGson,
+			configManager.getConfiguration(BetterOpponentInfoConfig.GROUP, key));
+		if (!style.isEmpty())
+		{
+			JsonObject styleJson = gson.toJsonTree(style).getAsJsonObject();
+			convertOverrideColors(styleJson, true);
+			root.add(name, styleJson);
+		}
+	}
+
+	/**
+	 * @return the style object called name in an import, null if there is none, adding to problems if it can't be read
+	 */
+	private BarOverrides parseStyle(JsonObject root, String name, String what, List<String> problems)
+	{
+		JsonElement styleJson = root.get(name);
+		if (styleJson == null || styleJson.isJsonNull())
+		{
+			return null;
+		}
+		if (!styleJson.isJsonObject())
+		{
+			problems.add("\"" + name + "\" must be an object: { ... }");
+			return null;
+		}
+		try
+		{
+			JsonObject copy = styleJson.deepCopy().getAsJsonObject();
+			convertOverrideColors(copy, false);
+			return gson.fromJson(copy, BarOverrides.class);
+		}
+		catch (JsonParseException | IllegalArgumentException | IllegalStateException e)
+		{
+			problems.add(what + " couldn't be read: " + shortMessage(e));
+			return null;
+		}
+	}
+
+	private void applyStyle(String key, BarOverrides style)
+	{
+		if (style == null || style.isEmpty())
+		{
+			configManager.unsetConfiguration(BetterOpponentInfoConfig.GROUP, key);
+		}
+		else
+		{
+			configManager.setConfiguration(BetterOpponentInfoConfig.GROUP, key, compactGson.toJson(style));
+		}
+	}
+
 	/** A checked import, ready to apply. */
 	static final class Parsed
 	{
 		final Map<String, Object> settings;
 		final List<HpGroup> groups;
+		/** The nameplate style, or null for none. */
+		final BarOverrides nameplateStyle;
+		/** The style of the player's own nameplate, or null for none. */
+		final BarOverrides selfStyle;
 
-		Parsed(Map<String, Object> settings, List<HpGroup> groups)
+		Parsed(Map<String, Object> settings, List<HpGroup> groups, BarOverrides nameplateStyle, BarOverrides selfStyle)
 		{
+			this.nameplateStyle = nameplateStyle;
+			this.selfStyle = selfStyle;
 			this.settings = settings;
 			this.groups = groups;
 		}
@@ -111,6 +202,8 @@ class SettingsTransfer
 	private final ConfigManager configManager;
 	private final GroupStore groupStore;
 	private final Gson gson;
+	// For saving to config, without line breaks
+	private final Gson compactGson;
 
 	@Inject
 	SettingsTransfer(ConfigManager configManager, GroupStore groupStore, Gson gson)
@@ -118,6 +211,7 @@ class SettingsTransfer
 		this.configManager = configManager;
 		this.groupStore = groupStore;
 		this.gson = gson.newBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+		this.compactGson = gson;
 	}
 
 	/**
@@ -145,6 +239,9 @@ class SettingsTransfer
 			}
 		}
 		root.add("settings", settings);
+
+		exportStyle(root, "nameplateStyle", BetterOpponentInfoConfig.NAMEPLATE_STYLE_KEY);
+		exportStyle(root, "nameplateSelfStyle", BetterOpponentInfoConfig.SELF_STYLE_KEY);
 
 		JsonArray groups = gson.toJsonTree(groupStore.getGroups().toArray(new HpGroup[0])).getAsJsonArray();
 		for (JsonElement group : groups)
@@ -248,6 +345,9 @@ class SettingsTransfer
 			}
 		}
 
+		BarOverrides nameplateStyle = parseStyle(root, "nameplateStyle", "The nameplate style", problems);
+		BarOverrides selfStyle = parseStyle(root, "nameplateSelfStyle", "Your nameplate's style", problems);
+
 		if (!problems.isEmpty())
 		{
 			throw new ImportException("Nothing was changed. Fix these and try again:\n- " + String.join("\n- ", problems));
@@ -264,7 +364,7 @@ class SettingsTransfer
 				ids.add(group.getId());
 			}
 		}
-		return new Parsed(settings, groups);
+		return new Parsed(settings, groups, nameplateStyle, selfStyle);
 	}
 
 	/**
@@ -284,6 +384,8 @@ class SettingsTransfer
 				configManager.setConfiguration(BetterOpponentInfoConfig.GROUP, entry.getKey(), value);
 			}
 		}
+		applyStyle(BetterOpponentInfoConfig.NAMEPLATE_STYLE_KEY, parsed.nameplateStyle);
+		applyStyle(BetterOpponentInfoConfig.SELF_STYLE_KEY, parsed.selfStyle);
 		groupStore.update(GroupStore.Change.STRUCTURE, source, list ->
 		{
 			list.clear();
@@ -416,6 +518,7 @@ class SettingsTransfer
 	{
 		List<JsonObject> overrides = new ArrayList<>();
 		addObject(overrides, group.get("defaults"));
+		addObject(overrides, group.get("nameplateStyle"));
 		JsonElement members = group.get("members");
 		if (members != null && members.isJsonArray())
 		{
@@ -429,22 +532,30 @@ class SettingsTransfer
 		}
 		for (JsonObject o : overrides)
 		{
-			for (String field : COLOR_FIELDS)
+			convertOverrideColors(o, toHex);
+		}
+	}
+
+	/**
+	 * Colours in one set of overrides: numbers in config, hex in exports.
+	 */
+	private static void convertOverrideColors(JsonObject o, boolean toHex)
+	{
+		for (String field : COLOR_FIELDS)
+		{
+			JsonElement value = o.get(field);
+			if (value == null || !value.isJsonPrimitive())
 			{
-				JsonElement value = o.get(field);
-				if (value == null || !value.isJsonPrimitive())
-				{
-					continue;
-				}
-				JsonPrimitive p = value.getAsJsonPrimitive();
-				if (toHex && p.isNumber())
-				{
-					o.addProperty(field, hex(p.getAsInt()));
-				}
-				else if (!toHex && p.isString())
-				{
-					o.addProperty(field, parseColor(p.getAsString()));
-				}
+				continue;
+			}
+			JsonPrimitive p = value.getAsJsonPrimitive();
+			if (toHex && p.isNumber())
+			{
+				o.addProperty(field, hex(p.getAsInt()));
+			}
+			else if (!toHex && p.isString())
+			{
+				o.addProperty(field, parseColor(p.getAsString()));
 			}
 		}
 	}

@@ -27,8 +27,8 @@ import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
 
 /**
- * Places the name, HP, level and hit marker around a bar: pick a field, then click one of nine spots above, inside or
- * below a drawn bar. Replaces four dropdowns of ten options.
+ * Places the name, HP, queued damage, level and hit marker around a bar: pick a field, then click one of nine spots above, inside or
+ * below a drawn bar. Replaces five dropdowns of ten options.
  */
 class TextPositionPicker extends JPanel
 {
@@ -39,7 +39,8 @@ class TextPositionPicker extends JPanel
 	};
 	private static final Color SELECTED = new Color(255, 200, 0);
 	// Chip order: most used first
-	private static final BarText.Field[] FIELDS = {BarText.Field.NAME, BarText.Field.HP, BarText.Field.LEVEL, BarText.Field.MARKER};
+	private static final BarText.Field[] FIELDS = {BarText.Field.NAME, BarText.Field.HP, BarText.Field.QUEUED, BarText.Field.LEVEL,
+		BarText.Field.MARKER};
 
 	private final Function<BarText.Field, TextPosition> own;
 	private final Function<BarText.Field, TextPosition> inherited;
@@ -69,7 +70,7 @@ class TextPositionPicker extends JPanel
 		setOpaque(false);
 		setBorder(BorderFactory.createEmptyBorder(2, 0, 4, 0));
 
-		JPanel chipRow = new JPanel(new GridLayout(1, 4, 2, 0));
+		JPanel chipRow = new JPanel(new GridLayout(1, FIELDS.length, 2, 0));
 		chipRow.setOpaque(false);
 		ButtonGroup group = new ButtonGroup();
 		for (BarText.Field field : FIELDS)
@@ -157,6 +158,8 @@ class TextPositionPicker extends JPanel
 	{
 		switch (field)
 		{
+			case QUEUED:
+				return "-Q";
 			case MARKER:
 				return "*";
 			case LEVEL:
@@ -172,6 +175,8 @@ class TextPositionPicker extends JPanel
 	{
 		switch (field)
 		{
+			case QUEUED:
+				return "Queued damage";
 			case MARKER:
 				return "Hit marker (*)";
 			case LEVEL:

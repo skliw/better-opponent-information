@@ -14,6 +14,8 @@ class BarData
 {
 	/** Identifies the opponent, stable across ticks. */
 	Object key;
+	/** The NPC's ID, for NPC lists; 0 for players. */
+	int npcId;
 	String name;
 	int combatLevel;
 	int currentHp;
@@ -34,6 +36,8 @@ class BarData
 	int firstTick;
 	/** Last tick the player and this opponent were engaged. */
 	int lastEngagedTick;
+	/** When the opponent died, in milliseconds; 0 while alive. */
+	long diedAt;
 	/** Shown because a group wants it while nearby; never times out. */
 	boolean nearby;
 	/** The game's extra boss bar (such as a charge bar); 0 max when there is none. */

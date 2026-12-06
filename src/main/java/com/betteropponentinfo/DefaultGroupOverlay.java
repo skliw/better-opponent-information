@@ -29,7 +29,7 @@ class DefaultGroupOverlay extends HpGroupOverlay
 	@Override
 	String frameLabel()
 	{
-		return "Default group";
+		return "HP bars";
 	}
 
 	@Override
@@ -61,6 +61,30 @@ class DefaultGroupOverlay extends HpGroupOverlay
 		{
 			configManager.setConfiguration(BetterOpponentInfoConfig.GROUP, BetterOpponentInfoConfig.BAR_HEIGHT_KEY, unitHeight);
 		}
+	}
+
+	@Override
+	DeathMode deathMode()
+	{
+		return config.barDeath();
+	}
+
+	@Override
+	int fadeMs()
+	{
+		return config.barFadeMs();
+	}
+
+	@Override
+	boolean growToFit()
+	{
+		return config.growToFit();
+	}
+
+	@Override
+	boolean shrinkText()
+	{
+		return config.shrinkText();
 	}
 
 	@Override

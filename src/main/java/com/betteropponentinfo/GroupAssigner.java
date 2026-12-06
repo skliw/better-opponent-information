@@ -48,6 +48,15 @@ final class GroupAssigner
 		final Map<String, Slot> names = new HashMap<>();
 		final List<Slot> rules = new ArrayList<>();
 
+		/**
+		 * @return the group that would take this bar, or null for the Default group
+		 */
+		HpGroup findGroup(BarData bar)
+		{
+			Slot slot = find(bar);
+			return slot != null ? slot.group : null;
+		}
+
 		Slot find(BarData bar)
 		{
 			String name = bar.getName() == null ? "" : bar.getName();

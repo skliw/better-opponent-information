@@ -1,6 +1,7 @@
 package com.betteropponentinfo;
 
 import java.awt.Color;
+import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
@@ -122,6 +123,25 @@ final class BarTextPainter
 	 */
 	static void paint(Graphics2D g, Rectangle bar, BarData data, BarAppearance appearance)
 	{
+		paint(g, bar, data, appearance, false);
+	}
+
+	/**
+	 * @param overflow let text run past the bar's ends, centred on it, instead of shortening or hiding it. For
+	 * nameplates, which are narrow and have room around them.
+	 */
+	static void paint(Graphics2D g, Rectangle bar, BarData data, BarAppearance appearance, boolean overflow)
+	{
+		paint(g, bar, data, appearance, overflow, false);
+	}
+
+	/**
+	 * @param shrink make a row's text smaller, down to the smallest size, when it doesn't fit, before shortening or
+	 * hiding anything
+	 */
+	static void paint(Graphics2D g, Rectangle bar, BarData data, BarAppearance appearance, boolean overflow,
+		boolean shrink)
+	{
 		// The game's fonts are pixel fonts and look best without smoothing; installed fonts need it
 		boolean smooth = isCustomFontInstalled(appearance);
 		Object previousHint = g.getRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING);
@@ -131,7 +151,11 @@ final class BarTextPainter
 		}
 		try
 		{
-			paintRows(g, bar, data, appearance);
+			for (TextPosition.Row row : ROWS)
+			{
+				BarAppearance rowAppearance = shrink && !overflow ? shrunk(g, bar, data, appearance, row) : appearance;
+				paintRow(g, bar, data, rowAppearance, row, overflow);
+			}
 		}
 		finally
 		{
@@ -142,56 +166,157 @@ final class BarTextPainter
 		}
 	}
 
-	private static void paintRows(Graphics2D g, Rectangle bar, BarData data, BarAppearance appearance)
+	private static final TextPosition.Row[] ROWS = {TextPosition.Row.ABOVE, TextPosition.Row.INSIDE, TextPosition.Row.BELOW};
+
+	/**
+	 * @return the smallest bar that shows all of its text without shortening or hiding any. Width covers the inside
+	 * row, and the rows above and below too if {@code outside}; height covers the inside row.
+	 */
+	static Dimension fitSize(Graphics2D g, BarData data, BarAppearance appearance, boolean outside)
 	{
-		for (TextPosition.Row row : new TextPosition.Row[]{TextPosition.Row.ABOVE, TextPosition.Row.INSIDE, TextPosition.Row.BELOW})
+		int width = 0;
+		int height = 0;
+		for (TextPosition.Row row : ROWS)
 		{
-			Map<BarText.Field, String> texts = new EnumMap<>(BarText.Field.class);
-			int ascent = 0;
-			int descent = 0;
-			int inner = bar.height - appearance.getBorderWidth() * 2;
-			for (BarText.Field field : BarText.Field.values())
+			if (row != TextPosition.Row.INSIDE && !outside)
 			{
-				if (appearance.position(field).getRow() != row)
-				{
-					continue;
-				}
-				String text = BarText.text(field, data, appearance.getHpDisplay());
-				FontMetrics fm = g.getFontMetrics(font(appearance, appearance.textSize(field)));
-				if (text.isEmpty() || (row == TextPosition.Row.INSIDE && fm.getAscent() > inner + 2))
-				{
-					// Nothing to show, or too big for the bar: hide it rather than squash it
-					continue;
-				}
-				texts.put(field, text);
-				ascent = Math.max(ascent, fm.getAscent());
-				descent = Math.max(descent, fm.getDescent());
+				continue;
 			}
+			Map<BarText.Field, String> texts = rowTexts(data, appearance, row);
 			if (texts.isEmpty())
 			{
 				continue;
 			}
-
-			int baseline;
-			int padding;
-			if (row == TextPosition.Row.ABOVE)
+			int padding = padding(appearance, row);
+			width = Math.max(width, neededWidth(columnWidths(g, texts.keySet(), texts, appearance)) + padding * 2);
+			if (row == TextPosition.Row.INSIDE)
 			{
-				baseline = bar.y - descent;
-				padding = OUTSIDE_PADDING;
+				height = maxAscent(g, texts.keySet(), appearance) + appearance.getBorderWidth() * 2;
 			}
-			else if (row == TextPosition.Row.BELOW)
-			{
-				baseline = bar.y + bar.height + ascent;
-				padding = OUTSIDE_PADDING;
-			}
-			else
-			{
-				baseline = bar.y + (bar.height + ascent - descent) / 2;
-				padding = INSIDE_PADDING + appearance.getBorderWidth();
-			}
-
-			paintRow(g, texts, bar.x + padding, bar.width - padding * 2, baseline, appearance);
 		}
+		return new Dimension(width, height);
+	}
+
+	/**
+	 * @return the appearance with text sizes stepped down until this row fits the bar, or unchanged if it fits
+	 * already or nothing smaller would
+	 */
+	private static BarAppearance shrunk(Graphics2D g, Rectangle bar, BarData data, BarAppearance appearance,
+		TextPosition.Row row)
+	{
+		Map<BarText.Field, String> texts = rowTexts(data, appearance, row);
+		if (texts.isEmpty())
+		{
+			return appearance;
+		}
+		int padding = padding(appearance, row);
+		int width = bar.width - padding * 2;
+		int inner = bar.height - appearance.getBorderWidth() * 2;
+		for (int step = 0; ; step++)
+		{
+			int nameSize = appearance.getNameSize() - step;
+			int hpSize = appearance.getHpSize() - step;
+			if (nameSize < MIN_TEXT_SIZE && hpSize < MIN_TEXT_SIZE)
+			{
+				return appearance;
+			}
+			BarAppearance smaller = step == 0 ? appearance : appearance.toBuilder()
+				.nameSize(Math.max(MIN_TEXT_SIZE, nameSize))
+				.hpSize(Math.max(MIN_TEXT_SIZE, hpSize))
+				.build();
+			boolean fitsHeight = row != TextPosition.Row.INSIDE || maxAscent(g, texts.keySet(), smaller) <= inner + 2;
+			if (fitsHeight && fits(g, width, texts.keySet(), texts, smaller))
+			{
+				return smaller;
+			}
+		}
+	}
+
+	/**
+	 * @return every field on this row that has something to show
+	 */
+	private static Map<BarText.Field, String> rowTexts(BarData data, BarAppearance appearance, TextPosition.Row row)
+	{
+		Map<BarText.Field, String> texts = new EnumMap<>(BarText.Field.class);
+		for (BarText.Field field : BarText.Field.values())
+		{
+			if (appearance.position(field).getRow() == row)
+			{
+				String text = BarText.text(field, data, appearance);
+				if (!text.isEmpty())
+				{
+					texts.put(field, text);
+				}
+			}
+		}
+		return texts;
+	}
+
+	private static int maxAscent(Graphics2D g, Set<BarText.Field> fields, BarAppearance appearance)
+	{
+		int ascent = 0;
+		for (BarText.Field field : fields)
+		{
+			ascent = Math.max(ascent, g.getFontMetrics(font(appearance, appearance.textSize(field))).getAscent());
+		}
+		return ascent;
+	}
+
+	private static int padding(BarAppearance appearance, TextPosition.Row row)
+	{
+		return row == TextPosition.Row.INSIDE ? INSIDE_PADDING + appearance.getBorderWidth() : OUTSIDE_PADDING;
+	}
+
+	private static void paintRow(Graphics2D g, Rectangle bar, BarData data, BarAppearance appearance,
+		TextPosition.Row row, boolean overflow)
+	{
+		Map<BarText.Field, String> texts = new EnumMap<>(BarText.Field.class);
+		int ascent = 0;
+		int descent = 0;
+		int inner = bar.height - appearance.getBorderWidth() * 2;
+		for (Map.Entry<BarText.Field, String> entry : rowTexts(data, appearance, row).entrySet())
+		{
+			FontMetrics fm = g.getFontMetrics(font(appearance, appearance.textSize(entry.getKey())));
+			if (row == TextPosition.Row.INSIDE && !overflow && fm.getAscent() > inner + 2)
+			{
+				// Too big for the bar: hide it rather than squash it
+				continue;
+			}
+			texts.put(entry.getKey(), entry.getValue());
+			ascent = Math.max(ascent, fm.getAscent());
+			descent = Math.max(descent, fm.getDescent());
+		}
+		if (texts.isEmpty())
+		{
+			return;
+		}
+
+		int baseline;
+		if (row == TextPosition.Row.ABOVE)
+		{
+			baseline = bar.y - descent;
+		}
+		else if (row == TextPosition.Row.BELOW)
+		{
+			baseline = bar.y + bar.height + ascent;
+		}
+		else
+		{
+			baseline = bar.y + (bar.height + ascent - descent) / 2;
+		}
+		int padding = padding(appearance, row);
+		int x = bar.x + padding;
+		int width = bar.width - padding * 2;
+		if (overflow)
+		{
+			int needed = neededWidth(columnWidths(g, texts.keySet(), texts, appearance));
+			if (needed > width)
+			{
+				x = bar.x + (bar.width - needed) / 2;
+				width = needed;
+			}
+		}
+		paintRow(g, data, texts, x, width, baseline, appearance);
 	}
 
 	/**
@@ -199,18 +324,20 @@ final class BarTextPainter
 	 */
 	private static final class Segment
 	{
+		final BarText.Field field;
 		final String text;
 		final Font font;
 
-		Segment(String text, Font font)
+		Segment(BarText.Field field, String text, Font font)
 		{
+			this.field = field;
 			this.text = text;
 			this.font = font;
 		}
 	}
 
-	private static void paintRow(Graphics2D g, Map<BarText.Field, String> texts, int x, int width, int baseline,
-		BarAppearance appearance)
+	private static void paintRow(Graphics2D g, BarData data, Map<BarText.Field, String> texts, int x, int width,
+		int baseline, BarAppearance appearance)
 	{
 		Set<BarText.Field> shown = EnumSet.copyOf(texts.keySet());
 		for (int drop = 0; ; drop++)
@@ -221,7 +348,7 @@ final class BarTextPainter
 				int[] starts = {x, x + (width - widths[1]) / 2, x + width - widths[2]};
 				for (int c = 0; c < COLUMNS.length; c++)
 				{
-					drawSegments(g, segments(COLUMNS[c], shown, texts, appearance), starts[c], baseline, appearance);
+					drawSegments(g, data, segments(COLUMNS[c], shown, texts, appearance), starts[c], baseline, appearance);
 				}
 				return;
 			}
@@ -285,6 +412,22 @@ final class BarTextPainter
 		return fits(width, widths[0], widths[1], widths[2]);
 	}
 
+	/**
+	 * @return the narrowest row that fits these column widths, by the same rules as {@link #fits}
+	 */
+	static int neededWidth(int[] widths)
+	{
+		int left = widths[0];
+		int center = widths[1];
+		int right = widths[2];
+		if (center == 0)
+		{
+			return left + (left > 0 && right > 0 ? COLUMN_GAP : 0) + right;
+		}
+		int side = Math.max(left == 0 ? 0 : left + COLUMN_GAP, right == 0 ? 0 : right + COLUMN_GAP);
+		return center + side * 2 + 1;
+	}
+
 	static boolean fits(int width, int left, int center, int right)
 	{
 		if (center == 0)
@@ -327,25 +470,54 @@ final class BarTextPainter
 				continue;
 			}
 			String text = BarText.separator(previous, field) + texts.get(field);
-			segments.add(new Segment(text, font(appearance, appearance.textSize(field))));
+			segments.add(new Segment(field, text, font(appearance, appearance.textSize(field))));
 			previous = field;
 		}
 		return segments;
 	}
 
-	private static void drawSegments(Graphics2D g, List<Segment> segments, int x, int baseline, BarAppearance appearance)
+	private static void drawSegments(Graphics2D g, BarData data, List<Segment> segments, int x, int baseline,
+		BarAppearance appearance)
 	{
 		for (Segment segment : segments)
 		{
 			g.setFont(segment.font);
-			if (appearance.isTextShadow())
+			if (segment.field != BarText.Field.QUEUED)
 			{
-				g.setColor(SHADOW);
-				g.drawString(segment.text, x + 1, baseline + 1);
+				x = drawText(g, segment.text, appearance.getTextColor(), x, baseline, appearance);
+				continue;
 			}
-			g.setColor(appearance.getTextColor());
-			g.drawString(segment.text, x, baseline);
-			x += g.getFontMetrics(segment.font).stringWidth(segment.text);
+			// Queued damage is drawn a part at a time, each in its own colour. The parts make up the text after the
+			// spacing in front of it.
+			List<BarText.Part> parts = BarText.queuedParts(data, appearance);
+			int partsLength = 0;
+			for (BarText.Part part : parts)
+			{
+				partsLength += part.text.length();
+			}
+			String spacing = segment.text.substring(0, Math.max(0, segment.text.length() - partsLength));
+			x += g.getFontMetrics(segment.font).stringWidth(spacing);
+			for (BarText.Part part : parts)
+			{
+				x = drawText(g, part.text, part.color, x, baseline, appearance);
+			}
 		}
+	}
+
+	/**
+	 * Draws text in the current font, with its shadow if on.
+	 *
+	 * @return the x just after the text
+	 */
+	private static int drawText(Graphics2D g, String text, Color color, int x, int baseline, BarAppearance appearance)
+	{
+		if (appearance.isTextShadow())
+		{
+			g.setColor(SHADOW);
+			g.drawString(text, x + 1, baseline + 1);
+		}
+		g.setColor(color);
+		g.drawString(text, x, baseline);
+		return x + g.getFontMetrics().stringWidth(text);
 	}
 }

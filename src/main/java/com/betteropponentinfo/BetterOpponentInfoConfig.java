@@ -23,6 +23,12 @@ public interface BetterOpponentInfoConfig extends Config
 	/** Old "hide after" setting in ticks, migrated to {@link #keepBarsSeconds()}. */
 	String OLD_HIDE_AFTER_KEY = "hideAfter";
 	String KEEP_BARS_KEY = "keepBarsSeconds";
+	String BAR_ALLOW_KEY = "barAllowList";
+	String BAR_DENY_KEY = "barDenyList";
+	String NAMEPLATE_ALLOW_KEY = "nameplateAllowList";
+	String NAMEPLATE_DENY_KEY = "nameplateDenyList";
+	String NAMEPLATE_STYLE_KEY = "nameplateStyle";
+	String SELF_STYLE_KEY = "nameplateSelfStyle";
 	/** Old party colour mode (Per member / One color); now a party colour set means one colour. */
 	String OLD_PARTY_COLORS_KEY = "partyColors";
 
@@ -32,9 +38,9 @@ public interface BetterOpponentInfoConfig extends Config
 
 	@ConfigItem(
 		keyName = "sidebarNote",
-		name = NOTE_STYLE + "<b>Bars, styles, groups, queued damage, party and PvP</b> are set in this plugin's sidebar panel: click"
+		name = NOTE_STYLE + "<b>HP bars, nameplates, styles, groups, queued damage, party and PvP</b> are set in this plugin's sidebar panel: click"
 			+ " the health bar icon in RuneLite's toolbar.</div></html>",
-		description = "The Default group, how bars look, text, custom groups, party colours and sharing settings are"
+		description = "HP bars, nameplates, the shared style, groups, party colours and sharing settings are"
 			+ " all in the sidebar panel.",
 		position = -2
 	)
@@ -54,6 +60,39 @@ public interface BetterOpponentInfoConfig extends Config
 	{
 	}
 
+	// Features (shown): each part can be turned off on its own
+
+	@ConfigItem(keyName = "showBars", name = "Health bars",
+		description = "The HP bar overlay: the HP bars card and groups' frames. Turn off to use only nameplates or"
+			+ " party sharing. Also at the top of the sidebar panel.", position = 1)
+	default boolean showBars()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "replaceBossBar", name = "Replace the game's boss bar",
+		description = "Hide the game's boss health bar while health bars are on; the boss gets one of our bars instead."
+			+ " Turn off to keep the game's bar.", position = 2)
+	default boolean replaceBossBar()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "nameplates", name = "Nameplates",
+		description = "Bars over NPCs in the game world. Set up in the sidebar panel's NPC nameplates and My nameplate cards.", position = 3)
+	default boolean nameplates()
+	{
+		return false;
+	}
+
+	@ConfigItem(keyName = "shareQueuedDamage", name = "Share queued damage with party",
+		description = "Send your queued damage to your RuneLite party, so members running this plugin see it. Works with"
+			+ " every other part turned off.", position = 4)
+	default boolean shareQueuedDamage()
+	{
+		return true;
+	}
+
 	// General (shown)
 
 	@ConfigItem(
@@ -61,7 +100,7 @@ public interface BetterOpponentInfoConfig extends Config
 		name = "Preview",
 		description = "Show sample bars in every group so you can place and style them outside combat. Also in the"
 			+ " sidebar panel.",
-		position = 0
+		position = 5
 	)
 	default boolean preview()
 	{
@@ -72,14 +111,14 @@ public interface BetterOpponentInfoConfig extends Config
 		keyName = "autoPreview",
 		name = "Preview while sidebar is open",
 		description = "Show sample bars automatically while the plugin's sidebar panel is open",
-		position = 1
+		position = 6
 	)
 	default boolean autoPreview()
 	{
 		return true;
 	}
 
-	// Players (hidden: edited in the sidebar's Default group card)
+	// Players (hidden: edited in the sidebar's HP bars card)
 
 	@ConfigItem(keyName = "showPlayers", name = "Show players", description = "Bars for players you fight where the"
 		+ " game lets you attack players", hidden = true)
@@ -103,7 +142,7 @@ public interface BetterOpponentInfoConfig extends Config
 		return null;
 	}
 
-	// Default group (hidden: edited in the sidebar)
+	// HP bars card, the default group (hidden: edited in the sidebar)
 
 	@Range(min = 1, max = 60)
 	@Units(Units.SECONDS)
@@ -194,7 +233,7 @@ public interface BetterOpponentInfoConfig extends Config
 		return "";
 	}
 
-	// Defaults for all bars (hidden: edited in the sidebar)
+	// Shared style (hidden: edited in the sidebar)
 
 	@ConfigItem(keyName = "shape", name = "Shape", description = "Bar shape", hidden = true)
 	default BarShape shape()
@@ -292,6 +331,24 @@ public interface BetterOpponentInfoConfig extends Config
 		return TextPosition.INSIDE_RIGHT;
 	}
 
+	@ConfigItem(keyName = "queuedPosition", name = "Queued", description = "Where the queued damage text goes", hidden = true)
+	default TextPosition queuedPosition()
+	{
+		return TextPosition.HIDDEN;
+	}
+
+	@ConfigItem(keyName = "queuedText", name = "Queued text", description = "Your queued damage, the party's, both added up or both apart", hidden = true)
+	default QueuedTextMode queuedText()
+	{
+		return QueuedTextMode.COMBINED;
+	}
+
+	@ConfigItem(keyName = "queuedTextColored", name = "Queued text colours", description = "Queued damage text in the queued and party colours", hidden = true)
+	default boolean queuedTextColored()
+	{
+		return true;
+	}
+
 	@ConfigItem(keyName = "hpDisplay", name = "HP format", description = "Flat, percentage or both", hidden = true)
 	default HpDisplay hpDisplay()
 	{
@@ -341,6 +398,180 @@ public interface BetterOpponentInfoConfig extends Config
 	default int breakpointGap()
 	{
 		return 2;
+	}
+
+	@ConfigItem(keyName = "barDeath", name = "When an opponent dies", description = "HP bars: fade, hide or keep",
+		hidden = true)
+	default DeathMode barDeath()
+	{
+		return DeathMode.KEEP;
+	}
+
+	@Range(min = 100, max = 5000)
+	@ConfigItem(keyName = "barFadeMs", name = "Fade time", description = "Milliseconds", hidden = true)
+	default int barFadeMs()
+	{
+		return 1000;
+	}
+
+	@ConfigItem(keyName = "growToFit", name = "Grow to fit text", description = "HP bars frame grows for text",
+		hidden = true)
+	default boolean growToFit()
+	{
+		return false;
+	}
+
+	@ConfigItem(keyName = "shrinkText", name = "Shrink text to fit", description = "HP bars text shrinks to fit",
+		hidden = true)
+	default boolean shrinkText()
+	{
+		return false;
+	}
+
+	// Which opponents the HP bars card shows (hidden: edited in the sidebar)
+
+	@ConfigItem(keyName = BAR_ALLOW_KEY, name = "Only show bars for", description = "NPC list", hidden = true)
+	default String barAllowList()
+	{
+		return "";
+	}
+
+	@ConfigItem(keyName = BAR_DENY_KEY, name = "Never show bars for", description = "NPC list", hidden = true)
+	default String barDenyList()
+	{
+		return "";
+	}
+
+	// Nameplates (hidden: edited in the sidebar)
+
+	@ConfigItem(keyName = "nameplateShowFor", name = "Show on", description = "Which NPCs", hidden = true)
+	default NameplateTarget nameplateShowFor()
+	{
+		return NameplateTarget.OPPONENTS;
+	}
+
+	@ConfigItem(keyName = NAMEPLATE_ALLOW_KEY, name = "Only show for", description = "NPC list", hidden = true)
+	default String nameplateAllowList()
+	{
+		return "";
+	}
+
+	@ConfigItem(keyName = NAMEPLATE_DENY_KEY, name = "Never show for", description = "NPC list", hidden = true)
+	default String nameplateDenyList()
+	{
+		return "";
+	}
+
+	@ConfigItem(keyName = "nameplateHideFull", name = "Hide at full HP", description = "Hide undamaged", hidden = true)
+	default boolean nameplateHideFull()
+	{
+		return false;
+	}
+
+	@ConfigItem(keyName = "nameplateDeath", name = "When an NPC dies", description = "Fade, hide or keep", hidden = true)
+	default DeathMode nameplateDeath()
+	{
+		return DeathMode.FADE;
+	}
+
+	@Range(min = 100, max = 5000)
+	@ConfigItem(keyName = "nameplateFadeMs", name = "Fade time", description = "Milliseconds", hidden = true)
+	default int nameplateFadeMs()
+	{
+		return 1000;
+	}
+
+	@ConfigItem(keyName = "nameplateSelf", name = "Show on me", description = "A nameplate over your character",
+		hidden = true)
+	default boolean nameplateSelf()
+	{
+		return false;
+	}
+
+	@ConfigItem(keyName = "hideGameHpBars", name = "Hide the game's HP bars",
+		description = "Hide the game's overhead health bars while nameplates are on", hidden = true)
+	default boolean hideGameHpBars()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "keepMyGameHpBar", name = "Keep my game HP bar",
+		description = "While the game's HP bars are hidden, still show the game's bar over you", hidden = true)
+	default boolean keepMyGameHpBar()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "keepPlayersGameHpBars", name = "Keep other players' game HP bars",
+		description = "While the game's HP bars are hidden, still show the game's bar over other players", hidden = true)
+	default boolean keepPlayersGameHpBars()
+	{
+		return false;
+	}
+
+	@ConfigItem(keyName = "nameplateHover", name = "Also show on hover",
+		description = "Show the nameplate of the attackable NPC under the mouse", hidden = true)
+	default boolean nameplateHover()
+	{
+		return false;
+	}
+
+	@ConfigItem(keyName = "nameplateAnchor", name = "Anchor", description = "Where on the NPC", hidden = true)
+	default NameplateAnchor nameplateAnchor()
+	{
+		return NameplateAnchor.HP_BAR;
+	}
+
+	@Range(min = -100, max = 100)
+	@ConfigItem(keyName = "nameplateOffset", name = "Offset", description = "Pixels up", hidden = true)
+	default int nameplateOffset()
+	{
+		return 0;
+	}
+
+	@Range(min = 20, max = 200)
+	@ConfigItem(keyName = "nameplateWidth", name = "Width", description = "Pixels", hidden = true)
+	default int nameplateWidth()
+	{
+		return 60;
+	}
+
+	@Range(min = 2, max = 30)
+	@ConfigItem(keyName = "nameplateHeight", name = "Height", description = "Pixels", hidden = true)
+	default int nameplateHeight()
+	{
+		return 8;
+	}
+
+	@ConfigItem(keyName = "nameplateAutoSize", name = "Auto size", description = "Grow to fit text", hidden = true)
+	default boolean nameplateAutoSize()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "nameplateStack", name = "Stack", description = "Stack on shared tiles", hidden = true)
+	default boolean nameplateStack()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = NAMEPLATE_STYLE_KEY, name = "Nameplate style", description = "JSON", hidden = true)
+	default String nameplateStyle()
+	{
+		return "";
+	}
+
+	@ConfigItem(keyName = SELF_STYLE_KEY, name = "My nameplate style", description = "JSON", hidden = true)
+	default String nameplateSelfStyle()
+	{
+		return "";
+	}
+
+	@ConfigItem(keyName = "nameplateSelfShow", name = "Show my nameplate", description = "Always, in combat or below full HP",
+		hidden = true)
+	default SelfNameplateMode nameplateSelfShow()
+	{
+		return SelfNameplateMode.IN_COMBAT;
 	}
 
 	// Remembered state (hidden)

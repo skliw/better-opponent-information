@@ -13,8 +13,9 @@ Tick each box as it passes. If something fails, write down what you did and what
 - [ ] Log out and back in. The tip doesn't show again this session. (new)
 - [ ] Turn Opponent Information off for the rest of the tests.
 - [ ] Turn off the game's **boss health bar** setting. A chat warning says to turn it on. Turn it back on.
-- [ ] RuneLite's settings for the plugin only show the two notes, Preview and Preview while sidebar is open.
-      Nothing about colours, text, sizes, queued damage, keep time, party or players. (new) ★
+- [ ] RuneLite's settings for the plugin show the two notes, the four feature switches (Health bars, Replace the
+      game's boss bar, Nameplates, Share queued damage with party), Preview and Preview while sidebar is open.
+      Nothing about colours, text, sizes, keep time or players. (new) ★
 - [ ] At the top of RuneLite's settings are two plain notes, wrapped to the panel width with no control next to
       them: where the sidebar is, and "Works best with" (Party plugin on, Opponent Information off, the game's
       boss health bar on). Nothing cut off. The panel's Reset button still works. (new)
@@ -22,9 +23,9 @@ Tick each box as it passes. If something fails, write down what you did and what
 ## 1. Upgrading old settings (new)
 
 Only testable on a profile that used the beta before this build.
-- [ ] If you had changed "Hide after" (for example 8 ticks), the Default group card's Keep bars for shows the
+- [ ] If you had changed "Hide after" (for example 8 ticks), the HP bars card's Keep bars for shows the
       matching seconds (8 ticks → 5 s). Untouched settings show 5 s.
-- [ ] If you had Party colors set to One color, Party damage in Defaults for all bars > Colours is ticked with
+- [ ] If you had Party colors set to One color, Party damage in Shared style > Colours is ticked with
       your colour; if Per member, it's at Default.
 - [ ] Your old colours, text positions, sizes, width, height and breakpoints still apply (they moved to the
       sidebar but kept their values). ★
@@ -33,7 +34,7 @@ Only testable on a profile that used the beta before this build.
 ## 2. Sidebar layout (new)
 
 - [ ] The sidebar shows, top to bottom: title, Preview, a help line, Export / Import / Edit JSON, Add group, then
-      the **Defaults for all bars** card, the **Default group** card, then custom groups. No Party card.
+      the **Shared style** card, the **HP bars** card, **NPC nameplates**, **My nameplate**, then the **Groups** heading and groups. No Party card.
 - [ ] Collapsed cards show a one-line summary: "Old School · Solid", "One bar · Horizontal",
       "3 members · Vertical · Modern" (and "· off" for a disabled group).
 - [ ] Expanding and collapsing cards and sections is remembered while you edit.
@@ -46,18 +47,18 @@ Only testable on a profile that used the beta before this build.
       The note next to Preview disappears.
 - [ ] The **Preview** checkbox in the sidebar header keeps samples on with the sidebar closed. It stays in step
       with the Preview setting in RuneLite's settings, both ways.
-- [ ] In Preview, every frame has a dashed outline and its name above it ("Default group", or the group's name).
+- [ ] In Preview, every frame has a dashed outline and its name above it ("HP bars", or the group's name).
       Renaming a group updates its label.
 - [ ] Until you first move or resize a frame, each frame shows "Hold Alt to move or resize" under it.
 - [ ] Alt-drag a frame to move it: the hint disappears from all frames and doesn't come back after a restart.
 - [ ] (Fresh profile) Alt-resize instead of moving also hides the hint.
 - [ ] Check the label and hint aren't cut off at the top or bottom of the screen; note anything clipped.
 
-## 4. Defaults for all bars (new) ★
+## 4. Shared style (new) ★
 
 - [ ] Sections: **Style**, **Colours**, **Text**. No Breakpoints section here.
-- [ ] Dropdowns here have no "Default" choice, just the real values, showing what's in use. Picking the factory
-      value clears the gold marker. Group and bar dropdowns still start with "Default (…)". (new)
+- [ ] No style dropdown anywhere (here, groups, bars, nameplates) has a "Default" choice: each lists real values and
+      shows what's in use. Picking the inherited value clears the gold marker; ↺ resets a row. (new)
 - [ ] Change Shape to Modern: the row turns gold with a "•", a ↺ button appears, and the Style header reads
       "Style (1 changed)". Bars update right away.
 - [ ] Press ↺: the row goes back to Default, the marker and count go away, bars go back.
@@ -66,7 +67,7 @@ Only testable on a profile that used the beta before this build.
 - [ ] Clicking a default swatch ticks the box and opens the picker. Unticking while the picker is open closes it.
 - [ ] Reset all asks first; Yes puts every setting here back to factory defaults.
 - [ ] Text shadow is in the Text section (Default / On / Off), at every level. (new)
-- [ ] Breakpoint gap: in the Default group card under the breakpoints list, and as "Gap" in each group's and
+- [ ] Breakpoint gap: in the HP bars card under the breakpoints list, and as "Gap" in each group's and
       bar's Breakpoints section. (new)
 - [ ] Restart the client: changes are kept.
 
@@ -91,7 +92,7 @@ Only testable on a profile that used the beta before this build.
       already Default). The line under the bar says e.g. "HP: Above right (default)".
 - [ ] Put the hit marker (*) somewhere, hit an NPC: the * shows there.
 
-## 6. Default group card (new)
+## 6. HP bars card (new)
 
 - [ ] Multi Opponent Information, Show bars for (Opponents I hit / Opponents attacking me / Both), Sort by, Max bars, Layout,
       New bars (Below / right, Above / left), Spacing, Width, Normal bar height all work and are kept after a
@@ -114,16 +115,16 @@ Only testable on a profile that used the beta before this build.
       groups win over later ones.
 - [ ] Each group's Frame section has Keep bars for (s), Queued damage and Party queued damage. Set one group to 2 s
       and another to 20 s: each group's bars leave on their own time, and an expired bar doesn't jump to the
-      Default group. Turning Queued damage off in one group hides it only there. (new) ★
+      HP bars card. Turning Queued damage off in one group hides it only there. (new) ★
 - [ ] Width %, Height %, Anchor, Show before fighting each work.
-- [ ] "Bar settings" for a member has the same Style / Colours / Text / Breakpoints sections; Default choices show
-      what the group gives it, e.g. "Default (Modern)" if the group is Modern. (new)
+- [ ] "Bar settings" for a member has the same Style / Colours / Text / Breakpoints sections; dropdowns show
+      what the group gives it, e.g. Modern if the group is Modern, until changed. (new)
 - [ ] A member with its own style says "Bar settings (styled)". (new)
 - [ ] Removing a member with custom settings asks first; removing a plain one doesn't. (new)
 - [ ] **⧉ Duplicate** makes "Name (copy)" right below, with the same members and style, and its own frame (moving
       one doesn't move the other). (new)
 - [ ] Delete group asks first; its frame goes away.
-- [ ] Disable a group with its checkbox: its opponents fall back to the Default group.
+- [ ] Disable a group with its checkbox: its opponents fall back to the HP bars card.
 - [ ] Move groups and members up and down: order on screen follows.
 - [ ] Per-bar breakpoints ("Split at %") override the Breakpoints list.
 
@@ -185,7 +186,7 @@ Only testable on a profile that used the beta before this build.
 ## 13. Show before fighting, PvP (regression)
 
 - [ ] A member with Show before fighting gets a full bar as soon as it's nearby (e.g. inactive guardians).
-- [ ] PvP: player bars where you can attack players; Look up player HP (Default group card) shows exact HP when
+- [ ] PvP: player bars where you can attack players; Look up player HP (HP bars card) shows exact HP when
       on. (Optional; skipped
       so far.)
 
@@ -200,3 +201,155 @@ Only testable on a profile that used the beta before this build.
 - [ ] Turn the plugin off: all frames vanish, the game's boss bar comes back, the sidebar icon goes.
 - [ ] Turn it back on: everything returns as it was.
 - [ ] Hop worlds and log out / in: no stale bars or queued damage.
+
+## 16. NPC lists and nameplates (new, unreleased) ★
+
+NPC lists accept names, NPC IDs, `*` wildcards (`Vasa*`) and `/regex/`, one per line or comma separated.
+
+### HP bars lists
+- [ ] HP bars card > Which opponents: type `Goblin` in **Never show bars for**, fight a goblin: no bar. Other
+      NPCs still get bars.
+- [ ] Type `*Giant` in **Only show bars for**: only giants get bars in the HP bars card. A custom group's members
+      still show in their own frame.
+- [ ] Type an NPC ID (from an NPC ID plugin or the wiki): that NPC matches.
+- [ ] Type `/(unclosed/`: a red line under the box says it isn't a valid regex; the rest of the list still works.
+- [ ] Clear both boxes: everything shows again.
+
+### Nameplates
+- [ ] NPC nameplates card (after HP bars): collapsed it says "Off". Tick **Show nameplates**:
+      it says "On · Opponents I'm fighting".
+- [ ] With the sidebar open (Preview), a sample nameplate shows over your character; changing style, size and
+      anchor updates it right away.
+- [ ] Attack an NPC: a nameplate appears on it at the game's HP bar, with the HP % and `*` above it.
+      Kill it: the bar empties (never turns green) and fades out over the Fade time. (new fix)
+- [ ] When an NPC dies: Hide at once removes it straight away; Keep at 0% keeps an empty bar until the NPC
+      disappears. Fade time changes how long the fade takes. (new)
+- [ ] Long text above a narrow nameplate (show the name and HP together): it runs past the bar's ends, centred,
+      instead of being cut or hidden. Inside text on a thin bar still shows. (new)
+- [ ] **Show on me**: a nameplate over your character with your exact HP; it drops when you take damage and
+      replaces the Preview sample. (new)
+- [ ] **Hide the game's HP bars** (on by default; acts only while nameplates are on): the game's overhead HP bars vanish over NPCs, players and you;
+      only ours show. Untick it, or turn nameplates off: the game's bars come back right away. With Interface
+      Styles' health bar option on too, note what happens. Note any special HP bar (a boss) that still shows. (new)
+- [ ] Show on **NPCs that have been hit**: NPCs other players are fighting get nameplates once their health bar has
+      shown. **All attackable NPCs**: every NPC with an Attack option, full HP ones included; pets and bankers don't.
+- [ ] Hide at full HP: undamaged NPCs lose their nameplate.
+- [ ] Anchor Above head / Middle of body / Feet, and Offset: the nameplate moves as expected, on small and large
+      NPCs. Note anything that looks off, especially the Game's HP bar position.
+- [ ] Width wide enough and Game's HP bar anchor: the game's own HP bar is covered. Note the width that does it.
+- [ ] Several NPCs on one tile (e.g. a stack of goblins): with Stack on, nameplates sit above each other; off,
+      they overlap.
+- [ ] Only show for / Never show for on the card filter nameplates the same way as the HP bars card lists.
+- [ ] Style section: change shape, colours, text positions (show the name, the level), HP format: nameplates
+      follow. Dropdowns start on the preset (e.g. HP Above centre).
+- [ ] A boss with the game's boss bar shows exact HP on its nameplate.
+- [ ] Queued damage shows on nameplates of NPCs you hit.
+- [ ] Group > **Nameplate style for this group**: give a group bigger red nameplates; only its NPCs change. (new)
+- [ ] Group > Frame > **Show frame** off: the group's frame (and its Preview sample) disappears, its NPCs' bars show
+      in the HP bars card, and its nameplate style still applies. The collapsed card says "nameplates only". (new)
+- [ ] Group > Frame > Nameplates: **Always** shows nameplates for that group's NPCs even when Show on or the lists
+      leave them out; **Never** hides them.
+- [ ] Export, change nameplate settings, Import: everything comes back, including the style.
+- [ ] Hop worlds: no nameplates left on NPCs from the old world. Performance stays smooth with All attackable NPCs in
+      a busy area.
+
+## 17. Turning parts off (new, unreleased) ★
+
+The four switches are in RuneLite's settings and in the sidebar's **Features** card (top). Each change shows in
+the other place.
+- [ ] Features card collapsed shows what's on, e.g. "Bars + boss bar · Party sharing".
+- [ ] **Health bars** off: every frame disappears, Preview included, and the game's boss bar comes back. Turn
+      Opponent Information on: no "both are on" chat tip. Nameplates still work.
+- [ ] **Replace the game's boss bar** off (bars on): the game's boss bar shows, and our bars still show the boss with
+      exact HP. Turning it back on hides the game's bar again.
+- [ ] **Nameplates** off: no nameplates. The switch matches the Show nameplates box in the NPC nameplates card.
+- [ ] **Share queued damage with party** off (two accounts in a party): the other account stops seeing your queued
+      damage, and any shown clears straight away. Your own bars still show it. On again: sharing resumes.
+- [ ] Everything off except sharing: nothing is drawn, the game's boss bar is normal, and your party still sees your
+      queued damage.
+- [ ] Export / Import carries the switches.
+
+## 18. Fitting text (new, unreleased)
+
+- [ ] NPC nameplates card > Position > **Auto size** (on by default): put Name and HP inside a thin, narrow nameplate.
+      The nameplate grows wider and taller to fit them; nothing shows "..." or disappears. Untick it: the set
+      Width and Height are used again, and inside text that doesn't fit is hidden.
+- [ ] HP bars card > **Grow to fit text**: make the frame narrow and short, then fight something with a long
+      name. The frame grows until the name and HP fit, then goes back to its set size when that bar leaves.
+      Alt-dragging still changes the set size. Note if the jumping size is annoying in a real fight.
+- [ ] **Shrink text to fit**: with a narrow frame, long text gets smaller instead of shortening with "...". It only
+      shortens or hides once even the smallest size doesn't fit. Try it with a game font and an installed font.
+- [ ] Both options in a custom group's Frame section work for that group only.
+- [ ] Export / Import carries the three options.
+
+## 19. Deaths and killing hits (new, unreleased) ★
+
+- [ ] Kill an NPC with a hit that has queued damage showing (bar and nameplate): the queued part turns into missing
+      health without the bar flickering back up to its old HP first. Try melee, ranged and magic (hitsplats land
+      later), and a multi-hit special. (new fix)
+- [ ] A small hit that doesn't move the game's health bar: the bar drops by the hit, and doesn't jump back up a moment
+      later by more than a sliver. Note it if it does.
+- [ ] HP bars card > **When an opponent dies**: Keep at 0% (default) keeps the empty bar until Keep bars for
+      ends; Fade out fades it over Fade time and the bars below move up after; Hide at once removes it straight
+      away. (new)
+- [ ] The same settings in a custom group's Frame section apply to that group only. (new)
+- [ ] A dead opponent's bar never turns green or refills, in any mode. (new fix)
+- [ ] Attack a fresh NPC from range (bow or spell), with Show on set to **NPCs that have been hit** and with
+      **Hide at full HP** on: the nameplate appears as the attack starts, with the queued damage, not when the
+      projectile lands. (new fix)
+- [ ] Fast weapons (blowpipe, Tumeken's shadow, darts): each attack's queued damage stays on the bar until its own
+      hitsplat lands, even while the attack before it is landing. It never disappears early, then lands. (new fix)
+
+## 20. Queued damage as text (new, unreleased) ★
+
+- [ ] In the Shared style card's Text section, pick the **-Q** chip and click a spot (e.g. inside right). Attack: a
+  `-25` style number appears there while damage is queued and disappears when the hitsplat lands.
+- [ ] **Queued text**: Mine shows only yours; Party only party members'; Combined total adds them; Separate shows
+  `-25 -12` one number per player.
+- [ ] **Queued colours**: Damage colours draws your number in the Queued damage colour and party numbers in the Party
+  damage colour (or each member's own); Same as text uses the Text colour.
+- [ ] Turning a group's Queued damage or Party queued damage off removes those numbers from the text too.
+- [ ] The text follows HP size, font and shadow. On a crowded bar it's the first text dropped. With Shrink text to
+  fit / Auto size on, the bar or nameplate makes room for it.
+- [ ] Set it on the NPC nameplates card, a group, and a single bar: each level's choice wins over the one above; ↺ resets.
+- [ ] Export, then import: the queued text position, mode and colours come back.
+
+## 21. Your own game HP bar, hover and stacking (new, unreleased) ★
+
+- [ ] Nameplates on, Hide the game's HP bars on, Show on me off, **Keep my game HP bar** on: take damage. The game-style
+  bar appears over you when the game would show it and disappears after the usual delay. Check it sits where the game
+  puts it (tell me if it's a pixel or two off) and the fill matches your HP.
+- [ ] Turn Show on me on: the copy goes away and your nameplate shows instead. Turn Keep my game HP bar off: no bar on you.
+- [ ] **Keep other players' game HP bars** on: other players' bars show when they're hit (e.g. in a team fight or by
+  NPCs). Off (default): hidden.
+- [ ] **Also show on hover** on, Show on set to Opponents: hover an attackable NPC you haven't hit. Its nameplate shows,
+  even at full HP, and goes away when the mouse moves off. Non-attackable NPCs, NPCs on the Never list, and NPCs in a
+  group set to Never don't show. With the right-click menu open, hover doesn't change.
+- [ ] **Stacking:** with several NPCs on one tile (e.g. stacked chickens or a multi-combat pile), the nameplates keep the
+  same order and don't swap when NPCs spawn or die. The hovered NPC's nameplate moves to the bottom of its stack, nearest
+  the NPC, and is drawn on top.
+
+## 22. My nameplate (new, unreleased) ★
+
+The **My nameplate** card has Show on me, Show, Keep my game HP bar and Style.
+
+- [ ] Show on me on, **Show: In combat** (default): your nameplate appears when you're hit and goes away when the game
+  would drop your HP bar, a few seconds after combat. It no longer stays up out of combat.
+- [ ] **Show: Below full HP**: it stays until you've healed to full. **Always**: it never goes away.
+- [ ] Hide at full HP (above, for NPCs) no longer affects your nameplate.
+- [ ] **Style for my nameplate**: change a colour, text position or size. Only your nameplate changes; NPC nameplates
+  don't. Changes on the main nameplate Style carry through to yours unless you've set that value on yours. ↺ resets.
+- [ ] With Preview on, your nameplate shows even out of combat so you can style it.
+- [ ] Export, then import: your nameplate's Show setting and style come back.
+
+## 23. Side panel layout (new, unreleased)
+
+- [ ] Card order: Features, Shared style, HP bars, NPC nameplates, My nameplate, then a **Groups** heading with a line
+  explaining groups, then the groups (or "No groups yet").
+- [ ] Turn Health bars off in Features: the collapsed HP bars card says "Off". Turn Nameplates off: NPC nameplates says
+  "Off" and My nameplate says "Off (nameplates are off)". With Show on me off, My nameplate says "Off".
+- [ ] NPC nameplates: settings first, then Position, Game HP bars, and a collapsed **Style**. My nameplate: its Style is
+  collapsed too. Open/closed state survives switching cards.
+- [ ] A group's Nameplates choice reads "Same as NPC nameplates card". No text anywhere still says "Default group",
+  "Defaults for all bars" or "Nameplates card".
+- [ ] In Preview, the default frame's label reads "HP bars".

@@ -43,8 +43,8 @@ import net.runelite.client.ui.PluginPanel;
 import net.runelite.client.ui.components.colorpicker.ColorPickerManager;
 
 /**
- * The plugin's sidebar: the one place for everything visual. From the top: Preview and sharing, "Defaults for all
- * bars", the Default group, then custom groups.
+ * The plugin's sidebar: the one place for everything visual. From the top: Preview and sharing, Features, Shared style,
+ * HP bars, NPC nameplates, My nameplate, then groups.
  * <p>
  * Runs on the Swing thread. Group edits go straight to the {@link GroupStore}; global and default group edits go to
  * the config. Structural edits (adding, removing, reordering, themes, resets) rebuild the panel.
@@ -53,13 +53,21 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 {
 	private static final String GLOBAL_ID = "global";
 	private static final String DEFAULT_ID = "default";
+	private static final String NAMEPLATE_ID = "nameplates";
+	private static final String SELF_ID = "selfNameplate";
+	private static final String FEATURES_ID = "features";
 	private static final Color MATCHED = new Color(80, 220, 100);
 
 	/** Config keys shown in the sidebar: a change from elsewhere (profile switch, import) rebuilds it. */
 	private static final Set<String> PANEL_KEYS = new HashSet<>(Arrays.asList("multiCombat", "trackMode", "sortMode",
 		"maxBars", "layout", "growDirection", "barSpacing", BetterOpponentInfoConfig.BREAKPOINTS_KEY, "textShadow",
 		"breakpointGap", "autoPreview", "partyQueuedDamage", "queuedDamage", BetterOpponentInfoConfig.KEEP_BARS_KEY, "showPlayers",
-		"lookupPlayerHp"));
+		"showBars", "replaceBossBar", "shareQueuedDamage",
+		"lookupPlayerHp", BetterOpponentInfoConfig.BAR_ALLOW_KEY, BetterOpponentInfoConfig.BAR_DENY_KEY,
+		"nameplates", "nameplateShowFor", BetterOpponentInfoConfig.NAMEPLATE_ALLOW_KEY, BetterOpponentInfoConfig.NAMEPLATE_DENY_KEY,
+		"nameplateHideFull", "nameplateDeath", "nameplateFadeMs", "nameplateSelf", "hideGameHpBars", "nameplateAnchor", "nameplateOffset", "nameplateWidth", "nameplateHeight",
+		"nameplateStack", "nameplateAutoSize", "nameplateHover", "keepMyGameHpBar", "keepPlayersGameHpBars", "growToFit", "shrinkText", "barDeath", "barFadeMs", BetterOpponentInfoConfig.NAMEPLATE_STYLE_KEY,
+		BetterOpponentInfoConfig.SELF_STYLE_KEY, "nameplateSelfShow"));
 
 	static
 	{
@@ -170,7 +178,7 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 		previewRow.add(previewNote, BorderLayout.CENTER);
 		header.add(previewRow);
 
-		JLabel help = new JLabel("<html>Opponents not in a group use the Default group. Hold Alt and drag a frame to move"
+		JLabel help = new JLabel("<html>Opponents not in a group use the HP bars card. Hold Alt and drag a frame to move"
 			+ " or resize it.</html>");
 		help.setFont(FontManager.getRunescapeSmallFont());
 		help.setForeground(Color.LIGHT_GRAY);
@@ -292,16 +300,23 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 		cards.clear();
 		matchRefreshers.clear();
 
+		cardsContainer.add(featuresCard());
+		cardsContainer.add(Box.createVerticalStrut(6));
 		cardsContainer.add(globalCard());
 		cardsContainer.add(Box.createVerticalStrut(6));
 		cardsContainer.add(defaultGroupCard());
 		cardsContainer.add(Box.createVerticalStrut(6));
+		cardsContainer.add(nameplateCard());
+		cardsContainer.add(Box.createVerticalStrut(6));
+		cardsContainer.add(selfNameplateCard());
+		cardsContainer.add(Box.createVerticalStrut(6));
+		cardsContainer.add(groupsHeading());
 
 		List<HpGroup> groups = store.getGroups();
 		if (groups.isEmpty())
 		{
-			JLabel empty = new JLabel("<html>No custom groups yet. Add one to give an encounter its own frame, for"
-				+ " example a boss with its minions under it.</html>");
+			JLabel empty = new JLabel("<html>No groups yet. Add one to give an encounter its own HP bar frame, for"
+				+ " example a boss with its minions under it, or its own nameplate style.</html>");
 			empty.setFont(FontManager.getRunescapeSmallFont());
 			empty.setForeground(Color.GRAY);
 			cardsContainer.add(empty);
@@ -318,6 +333,21 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 
 		cardsContainer.revalidate();
 		cardsContainer.repaint();
+	}
+
+	/**
+	 * The heading above the groups, saying what a group is.
+	 */
+	private JComponent groupsHeading()
+	{
+		JPanel heading = new JPanel();
+		heading.setLayout(new BoxLayout(heading, BoxLayout.Y_AXIS));
+		heading.setOpaque(false);
+		heading.setAlignmentX(LEFT_ALIGNMENT);
+		heading.add(PanelComponents.heading("Groups"));
+		heading.add(smallNote("Special rules and styles for chosen NPCs, for HP bars, nameplates or both. The first"
+			+ " group an NPC matches takes it."));
+		return heading;
 	}
 
 	// Card chrome shared by all cards
@@ -382,19 +412,54 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 		return label;
 	}
 
-	// Defaults for all bars
+		// Features: turn parts of the plugin on and off
+
+	private JPanel featuresCard()
+	{
+		List<String> on = new ArrayList<>();
+		if (config.showBars())
+		{
+			on.add(config.replaceBossBar() ? "Bars + boss bar" : "Bars");
+		}
+		if (config.nameplates())
+		{
+			on.add("Nameplates");
+		}
+		if (config.shareQueuedDamage())
+		{
+			on.add("Party sharing");
+		}
+		String summary = on.isEmpty() ? "Everything off" : String.join(" · ", on);
+		return card(FEATURES_ID, cardTitle("Features"), summary, null, () ->
+		{
+			JPanel body = PanelComponents.section();
+			body.add(smallNote("Use only the parts you want. Also in RuneLite's settings for this plugin."));
+			body.add(checkRow("Health bars", config.showBars(), v -> setConfig("showBars", v),
+				"<html>The HP bar overlay: the HP bars card and groups' frames.<br>Turn off to keep Opponent Information,"
+				+ " or to use only nameplates or party sharing.</html>"));
+			body.add(checkRow("Replace the game's boss bar", config.replaceBossBar(), v -> setConfig("replaceBossBar", v),
+				"<html>Hide the game's boss health bar while health bars are on; the boss gets one of our bars instead.<br>"
+				+ "Turn off to keep the game's bar.</html>"));
+			body.add(checkRow("Nameplates", config.nameplates(), v -> setConfig("nameplates", v),
+				"Bars over NPCs (and optionally you) in the game world, set up in the NPC nameplates and My nameplate cards"));
+			body.add(checkRow("Share queued damage with party", config.shareQueuedDamage(),
+				v -> setConfig("shareQueuedDamage", v), "<html>Send your queued damage to your RuneLite party, so members"
+				+ " running this plugin see it.<br>Works with every other part turned off.</html>"));
+			return body;
+		});
+	}
 
 	private JPanel globalCard()
 	{
 		BarAppearance current = BarAppearance.from(config);
 		String summary = current.getShape() + " · " + current.getColorMode();
-		return card(GLOBAL_ID, cardTitle("Defaults for all bars"), summary, null, () ->
+		return card(GLOBAL_ID, cardTitle("Shared style"), summary, null, () ->
 		{
 			JPanel body = new JPanel();
 			body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
 			body.setOpaque(false);
 
-			JLabel note = new JLabel("<html>How every bar looks unless its group or the bar itself changes it.</html>");
+			JLabel note = new JLabel("<html>The starting look for everything: HP bars, nameplates and groups. Each can change it.</html>");
 			note.setFont(FontManager.getRunescapeSmallFont());
 			note.setForeground(Color.GRAY);
 			body.add(note);
@@ -403,7 +468,7 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 				GLOBAL_ID, expandedSections, colorPickerManager,
 				change -> editGlobal(change, false),
 				change -> editGlobal(change, true),
-				false, false));
+				false));
 			return body;
 		});
 	}
@@ -428,16 +493,16 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 		}
 	}
 
-	// Default group
+	// HP bars (the default group)
 
 	private JPanel defaultGroupCard()
 	{
-		String summary = (config.multiCombat() ? "Up to " + config.maxBars() + " bars" : "One bar")
-			+ " · " + config.layout();
-		return card(DEFAULT_ID, cardTitle("Default group"), summary, null, () ->
+		String summary = !config.showBars() ? "Off"
+			: (config.multiCombat() ? "Up to " + config.maxBars() + " bars" : "One bar") + " · " + config.layout();
+		return card(DEFAULT_ID, cardTitle("HP bars"), summary, null, () ->
 		{
 			JPanel body = PanelComponents.section();
-			JLabel note = new JLabel("<html>Every opponent that isn't in a custom group.</html>");
+			JLabel note = new JLabel("<html>The HP bar overlay for every opponent that isn't in a group with its own frame.</html>");
 			note.setFont(FontManager.getRunescapeSmallFont());
 			note.setForeground(Color.GRAY);
 			body.add(note);
@@ -460,6 +525,10 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 			body.add(PanelComponents.row("Keep bars for (s)", PanelComponents.intSpinner(config.keepBarsSeconds(),
 				HpGroup.MIN_KEEP_BARS_SECONDS, HpGroup.MAX_KEEP_BARS_SECONDS, 1, v -> setConfig(BetterOpponentInfoConfig.KEEP_BARS_KEY, v)),
 				KEEP_TIP));
+			body.add(PanelComponents.row("When an opponent dies", combo(DeathMode.values(), config.barDeath(),
+				v -> setConfig("barDeath", v)), DEATH_TIP));
+			body.add(PanelComponents.row("Fade time (ms)", PanelComponents.intSpinner(config.barFadeMs(), HpGroup.MIN_FADE_MS,
+				HpGroup.MAX_FADE_MS, 100, v -> setConfig("barFadeMs", v)), "How long the fade takes, when set to Fade out"));
 			body.add(checkRow("Queued damage", config.queuedDamage(), v -> setConfig("queuedDamage", v), QUEUED_TIP));
 			body.add(checkRow("Party queued damage", config.partyQueuedDamage(), v -> setConfig("partyQueuedDamage", v),
 				PARTY_TIP));
@@ -484,14 +553,23 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 				+ " frame."));
 			body.add(PanelComponents.row("Normal bar height", defaultHeight, "Height of a bar in pixels. Also changes when"
 				+ " you drag the frame."));
+			body.add(checkRow("Grow to fit text", config.growToFit(), v -> setConfig("growToFit", v), GROW_TIP));
+			body.add(checkRow("Shrink text to fit", config.shrinkText(), v -> setConfig("shrinkText", v), SHRINK_TIP));
 
 			body.add(PanelComponents.heading("Players (PvP)"));
 			body.add(checkRow("Show players", config.showPlayers(), v -> setConfig("showPlayers", v), "<html>Bars for"
 				+ " players you fight where the game lets you attack players (Wilderness, PvP worlds, LMS and so on). Applies"
-				+ " to custom groups too.</html>"));
+				+ " to groups too.</html>"));
 			body.add(checkRow("Look up player HP", config.lookupPlayerHp(), v -> setConfig("lookupPlayerHp", v), "<html>Look"
 				+ " up your opponent's Hitpoints level on the hiscores so their HP shows as numbers, not just a percentage."
 				+ " Only players you fight are looked up.</html>"));
+
+			body.add(PanelComponents.heading("Which opponents"));
+			body.add(smallNote("Only for opponents not in a group. " + NpcFilter.HELP + "."));
+			body.add(listArea("Only show bars for", BetterOpponentInfoConfig.BAR_ALLOW_KEY, config.barAllowList(),
+				"Leave empty to show bars for every opponent"));
+			body.add(listArea("Never show bars for", BetterOpponentInfoConfig.BAR_DENY_KEY, config.barDenyList(),
+				"These never get a bar from the HP bars card, even if they match the list above"));
 
 			body.add(PanelComponents.heading("Breakpoints list"));
 			JLabel bpHelp = new JLabel("<html>One opponent per line, for example<br>Vasa Nistirio: 75, 50, 25<br>Used by"
@@ -530,6 +608,211 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 		});
 	}
 
+	// NPC nameplates
+
+	private JPanel nameplateCard()
+	{
+		String summary = config.nameplates() ? config.nameplateShowFor().toString() : "Off";
+		return card(NAMEPLATE_ID, cardTitle("NPC nameplates"), summary, null, () ->
+		{
+			JPanel body = PanelComponents.section();
+			body.add(smallNote("Bars over NPCs in the game world, where the game draws its own HP bar. A group can"
+				+ " always or never show them, and give them its own style."));
+			body.add(checkRow("Show nameplates", config.nameplates(), v -> setConfig("nameplates", v),
+				"Draw a bar over NPCs in the game world. Also turns your own nameplate on or off."));
+			body.add(PanelComponents.row("Show on", combo(NameplateTarget.values(), config.nameplateShowFor(),
+				v -> setConfig("nameplateShowFor", v)), "<html>Opponents I'm fighting: NPCs you hit or that attack you.<br>"
+				+ "NPCs that have been hit: any NPC the game has shown a health bar for.<br>All attackable NPCs: every NPC"
+				+ " with an Attack option.</html>"));
+			body.add(smallNote(NpcFilter.HELP + "."));
+			body.add(listArea("Only show for", BetterOpponentInfoConfig.NAMEPLATE_ALLOW_KEY, config.nameplateAllowList(),
+				"Leave empty for every NPC that Show on picks"));
+			body.add(listArea("Never show for", BetterOpponentInfoConfig.NAMEPLATE_DENY_KEY, config.nameplateDenyList(),
+				"These never get a nameplate, unless their group is set to Always"));
+			body.add(checkRow("Hide at full HP", config.nameplateHideFull(), v -> setConfig("nameplateHideFull", v),
+				"Only show nameplates on NPCs that have taken damage"));
+			body.add(checkRow("Also show on hover", config.nameplateHover(), v -> setConfig("nameplateHover", v),
+				"<html>Also show the nameplate of the attackable NPC under your mouse, even at full HP.<br>A group set to"
+				+ " Never, and the lists above, still apply.</html>"));
+			body.add(PanelComponents.row("When an NPC dies", combo(DeathMode.values(), config.nameplateDeath(),
+				v -> setConfig("nameplateDeath", v)), "Fade the nameplate out, remove it at once, or keep it at 0% until the NPC"
+				+ " disappears"));
+			body.add(PanelComponents.row("Fade time (ms)", PanelComponents.intSpinner(config.nameplateFadeMs(), 100, 5000, 100,
+				v -> setConfig("nameplateFadeMs", v)), "How long the fade takes, when set to Fade out"));
+
+			body.add(PanelComponents.heading("Position"));
+			body.add(PanelComponents.row("Anchor", combo(NameplateAnchor.values(), config.nameplateAnchor(),
+				v -> setConfig("nameplateAnchor", v)), "<html>Game's HP bar: over the game's own health bar (a wide enough"
+				+ " nameplate covers it).<br>Above head, Middle of body or Feet: on the NPC itself.</html>"));
+			body.add(PanelComponents.row("Offset (px)", PanelComponents.intSpinner(config.nameplateOffset(), -100, 100, 1,
+				v -> setConfig("nameplateOffset", v)), "Move nameplates up (positive) or down (negative) from the anchor"));
+			body.add(PanelComponents.row("Width", PanelComponents.intSpinner(config.nameplateWidth(), 20, 200, 5,
+				v -> setConfig("nameplateWidth", v)), "Nameplate width in pixels"));
+			body.add(PanelComponents.row("Height", PanelComponents.intSpinner(config.nameplateHeight(), 2, 30, 1,
+				v -> setConfig("nameplateHeight", v)), "Nameplate bar height in pixels"));
+			body.add(checkRow("Auto size", config.nameplateAutoSize(), v -> setConfig("nameplateAutoSize", v),
+				"<html>Make a nameplate wider or taller when the text inside it wouldn't fit, so nothing is cut or hidden.<br>"
+				+ "Width and Height become the smallest size.</html>"));
+			body.add(checkRow("Stack on shared tiles", config.nameplateStack(), v -> setConfig("nameplateStack", v),
+				"When NPCs stand on the same tile, put their nameplates above each other instead of on top"));
+
+			body.add(PanelComponents.heading("Game HP bars"));
+			body.add(checkRow("Hide the game's HP bars", config.hideGameHpBars(), v -> setConfig("hideGameHpBars", v),
+				"<html>Hide the game's own overhead health bars while nameplates are on.<br>This hides them over every NPC,"
+				+ " every player and you, not just NPCs with a nameplate. Set Show on to NPCs that have been hit to replace"
+				+ " them fully.<br>Other plugins that restyle health bars (Interface Styles, resource packs) may clash.</html>"));
+			body.add(checkRow("Keep other players' game HP bars", config.keepPlayersGameHpBars(),
+				v -> setConfig("keepPlayersGameHpBars", v),
+				"While the game's HP bars are hidden, still show the game's bar over other players"));
+			body.add(smallNote("Your own game HP bar is in the My nameplate card."));
+
+			body.add(collapsible("Style", NAMEPLATE_ID + ":style",
+				new OverridesEditor(plugin.getNameplateOverrides(),
+					BarAppearance.from(config).with(BetterOpponentInfoPlugin.NAMEPLATE_PRESET),
+					NAMEPLATE_ID, expandedSections, colorPickerManager,
+					change -> editNameplateStyle(change, false),
+					change -> editNameplateStyle(change, true),
+					true)));
+			return body;
+		});
+	}
+
+	// My nameplate
+
+	private JPanel selfNameplateCard()
+	{
+		String summary = !config.nameplates() ? "Off (nameplates are off)"
+			: config.nameplateSelf() ? config.nameplateSelfShow().toString() : "Off";
+		return card(SELF_ID, cardTitle("My nameplate"), summary, null, () ->
+		{
+			JPanel body = PanelComponents.section();
+			body.add(smallNote("A nameplate over your own character, with your exact hitpoints. Needs nameplates on in"
+				+ " Features."));
+			body.add(checkRow("Show on me", config.nameplateSelf(), v -> setConfig("nameplateSelf", v),
+				"A nameplate over your own character, with your exact hitpoints"));
+			body.add(PanelComponents.row("Show", combo(SelfNameplateMode.values(), config.nameplateSelfShow(),
+				v -> setConfig("nameplateSelfShow", v)), "<html>Always: all the time.<br>In combat: while the game would show"
+				+ " your own HP bar, which it does for a while after you're hit.<br>Below full HP: until you heal up.</html>"));
+			body.add(checkRow("Keep my game HP bar", config.keepMyGameHpBar(), v -> setConfig("keepMyGameHpBar", v),
+				"<html>When Show on me is off and the game's HP bars are hidden, still show the game's bar over you, the same"
+				+ " way the game does.</html>"));
+			body.add(collapsible("Style", SELF_ID + ":style",
+				new OverridesEditor(plugin.getSelfNameplateOverrides(),
+					BarAppearance.from(config).with(BetterOpponentInfoPlugin.NAMEPLATE_PRESET).with(plugin.getNameplateOverrides()),
+					NAMEPLATE_ID + ":selfstyle", expandedSections, colorPickerManager,
+					change -> editSelfStyle(change, false),
+					change -> editSelfStyle(change, true),
+					true)));
+			body.add(smallNote("Starts from the NPC nameplates style; anything set here is just for you."));
+			return body;
+		});
+	}
+
+	private void editSelfStyle(Consumer<BarOverrides> change, boolean refresh)
+	{
+		BarOverrides after = plugin.getSelfNameplateOverrides();
+		change.accept(after);
+		selfEditing = true;
+		try
+		{
+			plugin.saveSelfNameplateStyle(after);
+		}
+		finally
+		{
+			selfEditing = false;
+		}
+		if (refresh)
+		{
+			rebuild();
+		}
+	}
+
+	private void editNameplateStyle(Consumer<BarOverrides> change, boolean refresh)
+	{
+		BarOverrides after = plugin.getNameplateOverrides();
+		change.accept(after);
+		selfEditing = true;
+		try
+		{
+			plugin.saveNameplateStyle(after);
+		}
+		finally
+		{
+			selfEditing = false;
+		}
+		if (refresh)
+		{
+			rebuild();
+		}
+	}
+
+	private static JLabel smallNote(String text)
+	{
+		JLabel note = new JLabel("<html>" + text + "</html>");
+		note.setFont(FontManager.getRunescapeSmallFont());
+		note.setForeground(Color.GRAY);
+		note.setAlignmentX(LEFT_ALIGNMENT);
+		return note;
+	}
+
+	/**
+	 * A labelled box for an NPC list, saved as you type, with any entries that can't be read listed under it.
+	 */
+	private JPanel listArea(String label, String key, String value, String tooltip)
+	{
+		JPanel panel = new JPanel();
+		panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+		panel.setOpaque(false);
+		panel.setAlignmentX(LEFT_ALIGNMENT);
+
+		JLabel title = new JLabel(label);
+		title.setToolTipText(tooltip);
+		title.setAlignmentX(LEFT_ALIGNMENT);
+		panel.add(title);
+
+		JTextArea area = new JTextArea(value, 3, 20);
+		area.setToolTipText(tooltip);
+		JScrollPane scroll = new JScrollPane(area);
+		scroll.setAlignmentX(LEFT_ALIGNMENT);
+		panel.add(scroll);
+
+		JLabel problems = new JLabel();
+		problems.setFont(FontManager.getRunescapeSmallFont());
+		problems.setForeground(new Color(255, 120, 100));
+		problems.setAlignmentX(LEFT_ALIGNMENT);
+		panel.add(problems);
+
+		Runnable changed = () ->
+		{
+			List<String> found = NpcFilter.parse(area.getText()).getProblems();
+			problems.setText(found.isEmpty() ? "" : "<html>" + String.join("<br>", found) + "</html>");
+			problems.setVisible(!found.isEmpty());
+		};
+		changed.run();
+		area.getDocument().addDocumentListener(new DocumentListener()
+		{
+			@Override
+			public void insertUpdate(DocumentEvent e)
+			{
+				setConfig(key, area.getText());
+				changed.run();
+			}
+
+			@Override
+			public void removeUpdate(DocumentEvent e)
+			{
+				setConfig(key, area.getText());
+				changed.run();
+			}
+
+			@Override
+			public void changedUpdate(DocumentEvent e)
+			{
+			}
+		});
+		return panel;
+	}
+
 	private void refreshDefaultSize()
 	{
 		if (defaultWidth == null || !defaultWidth.isShowing())
@@ -550,6 +833,12 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 
 	private static final String KEEP_TIP = "How long a bar stays after you stop fighting, in seconds. Opponents shown"
 		+ " before fighting stay while nearby.";
+	private static final String DEATH_TIP = "<html>Fade out: the bar fades away. Hide at once: it goes as soon as the"
+		+ " opponent dies. Keep at 0%: it stays, empty, until the Keep bars time ends.</html>";
+	private static final String GROW_TIP = "<html>When a name or HP doesn't fit, the frame grows wider or its bars taller"
+		+ " until it does, then goes back to its set size. The frame can change size as opponents come and go.</html>";
+	private static final String SHRINK_TIP = "<html>When text doesn't fit, make it smaller (down to the smallest size) before"
+		+ " shortening it with \"...\" or hiding it.</html>";
 	private static final String QUEUED_TIP = "<html>Show the damage your attack is about to do before the hitsplat"
 		+ " lands, worked out from your XP drop. Single-target attacks only. Its colour is under Style > Colours.</html>";
 	private static final String PARTY_TIP = "<html>Show queued damage from party members who also run this plugin, on"
@@ -587,8 +876,8 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 		try
 		{
 			SettingsTransfer.Parsed parsed = transfer.parse(text);
-			int answer = JOptionPane.showConfirmDialog(this, "Replace your bar styles, Default group and custom groups"
-					+ " with the copied settings (" + parsed.groups.size() + " custom group"
+			int answer = JOptionPane.showConfirmDialog(this, "Replace your styles, HP bars, nameplates and groups"
+					+ " with the copied settings (" + parsed.groups.size() + " group"
 					+ (parsed.groups.size() == 1 ? "" : "s") + ")?\nTip: Export first if you want to keep your current"
 					+ " setup.", "Import settings", JOptionPane.OK_CANCEL_OPTION);
 			if (answer == JOptionPane.OK_OPTION)
@@ -761,6 +1050,10 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 		{
 			s.append(" · ").append(group.getDefaults().getShape());
 		}
+		if (!group.isShowFrame())
+		{
+			s.append(" · nameplates only");
+		}
 		if (!group.isEnabled())
 		{
 			s.append(" · off");
@@ -860,7 +1153,19 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 						{
 							change.accept(g.getDefaults());
 						}
-					}), true, true)));
+					}), true)));
+			body.add(collapsible("Nameplate style for this group", groupId + ":nameplate",
+				new OverridesEditor(group.getNameplateStyle(), plugin.getNameplateAppearance(null), groupId + ":np",
+					expandedSections, colorPickerManager,
+					change -> edit(groupId, g -> change.accept(g.getNameplateStyle())),
+					change -> restructure(list ->
+					{
+						HpGroup g = findIn(list, groupId);
+						if (g != null)
+						{
+							change.accept(g.getNameplateStyle());
+						}
+					}), true)));
 			body.add(members(group, global.with(group.getDefaults())));
 			return body;
 		}
@@ -871,7 +1176,7 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 			enabled.setOpaque(false);
 			enabled.setFont(FontManager.getRunescapeSmallFont());
 			enabled.setSelected(group.isEnabled());
-			enabled.setToolTipText("On: this group's frame is used. Off: its opponents use the Default group.");
+			enabled.setToolTipText("On: this group's frame is used. Off: its opponents use the HP bars card.");
 			enabled.addActionListener(e -> edit(groupId, g -> g.setEnabled(enabled.isSelected())));
 
 			JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 1, 0));
@@ -928,10 +1233,26 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 			panel.add(PanelComponents.row("Keep bars for (s)", PanelComponents.intSpinner(group.getKeepBarsSeconds(),
 				HpGroup.MIN_KEEP_BARS_SECONDS, HpGroup.MAX_KEEP_BARS_SECONDS, 1, v -> edit(groupId, g -> g.setKeepBarsSeconds(v))),
 				KEEP_TIP));
+			panel.add(PanelComponents.row("When an opponent dies", combo(DeathMode.values(), group.getDeath(),
+				v -> edit(groupId, g -> g.setDeath(v))), DEATH_TIP));
+			panel.add(PanelComponents.row("Fade time (ms)", PanelComponents.intSpinner(group.getFadeMs(), HpGroup.MIN_FADE_MS,
+				HpGroup.MAX_FADE_MS, 100, v -> edit(groupId, g -> g.setFadeMs(v))), "How long the fade takes, when set to Fade out"));
 			panel.add(checkRow("Queued damage", group.isShowQueuedDamage(),
 				v -> edit(groupId, g -> g.setShowQueuedDamage(v)), QUEUED_TIP));
 			panel.add(checkRow("Party queued damage", group.isShowPartyDamage(),
 				v -> edit(groupId, g -> g.setShowPartyDamage(v)), PARTY_TIP));
+			panel.add(checkRow("Show frame", group.isShowFrame(), v -> restructure(list ->
+			{
+				HpGroup g = findIn(list, groupId);
+				if (g != null)
+				{
+					g.setShowFrame(v);
+				}
+			}), "<html>Off makes a group that only styles nameplates: its opponents keep their bars in the HP bars card.</html>"));
+			panel.add(PanelComponents.row("Nameplates", combo(GroupNameplates.values(), group.getNameplates(),
+				v -> edit(groupId, g -> g.setNameplates(v))), "<html>Bars over this group's NPCs in the game world. Default follows"
+				+ " the NPC nameplates card; Always shows them even if the card is set to other NPCs or its lists leave these out;"
+				+ " Never hides them. Needs nameplates turned on.</html>"));
 
 			widthSpinner = PanelComponents.intSpinner(group.getWidth(), FrameLayout.MIN_BAR_WIDTH, FrameLayout.MAX_BAR_WIDTH, 5, v ->
 			{
@@ -951,6 +1272,9 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 				+ " frame."));
 			panel.add(PanelComponents.row("Normal bar height", heightSpinner,
 				"Height of a 100% bar in pixels. Also changes when you drag the frame."));
+			panel.add(checkRow("Grow to fit text", group.isGrowToFit(), v -> edit(groupId, g -> g.setGrowToFit(v)), GROW_TIP));
+			panel.add(checkRow("Shrink text to fit", group.isShrinkText(), v -> edit(groupId, g -> g.setShrinkText(v)),
+				SHRINK_TIP));
 			return panel;
 		}
 
@@ -1099,7 +1423,7 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 			settings.add(new OverridesEditor(member.getOverrides(), groupAppearance, groupId + ":member:" + index,
 				expandedSections, colorPickerManager,
 				change -> editMember(groupId, index, m -> change.accept(m.getOverrides())),
-				change -> restructureMember(groupId, index, m -> change.accept(m.getOverrides())), true, true));
+				change -> restructureMember(groupId, index, m -> change.accept(m.getOverrides())), true));
 
 			String title = "Bar settings" + (member.getOverrides().isEmpty() ? "" : " (styled)");
 			wrapper.add(collapsible(title, groupId + ":member:" + index, settings), BorderLayout.CENTER);

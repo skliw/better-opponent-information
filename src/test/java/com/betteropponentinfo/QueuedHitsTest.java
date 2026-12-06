@@ -49,6 +49,38 @@ public class QueuedHitsTest
 	}
 
 	@Test
+	public void nextAttackWaitsForItsOwnHitsplat()
+	{
+		// A fast weapon: the second attack is queued in the tick the first one lands
+		hits.add("vorkath", 2, 30, 30, 1);
+		hits.onHitsplat("vorkath", 30, 3);
+		hits.add("vorkath", 2, 25, 25, 3);
+		assertEquals(25, hits.get("vorkath"));
+		hits.onTick(4);
+		assertEquals(25, hits.get("vorkath"));
+		hits.onTick(5);
+		assertEquals(25, hits.get("vorkath"));
+		hits.onHitsplat("vorkath", 25, 5);
+		assertEquals(0, hits.get("vorkath"));
+		hits.onTick(6);
+		assertEquals(2, learned.size());
+	}
+
+	@Test
+	public void twoAttacksInFlightLandInOrder()
+	{
+		hits.add("zulrah", 7, 20, 20, 1);
+		hits.add("zulrah", 7, 15, 15, 2);
+		assertEquals(35, hits.get("zulrah"));
+		hits.onHitsplat("zulrah", 20, 3);
+		assertEquals(15, hits.get("zulrah"));
+		hits.onTick(4);
+		assertEquals(15, hits.get("zulrah"));
+		hits.onHitsplat("zulrah", 15, 4);
+		assertEquals(0, hits.get("zulrah"));
+	}
+
+	@Test
 	public void hitsplatBeforeXpInTheSameTick()
 	{
 		hits.onHitsplat("cow", 8, 5);

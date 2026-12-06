@@ -23,6 +23,8 @@ class TrackedOpponent
 	// Last overhead health bar seen; the game hides it a few seconds after each hit
 	private int lastRatio = -1;
 	private int lastScale = -1;
+	// When this opponent was first seen dead, in milliseconds; 0 while alive. Once dead it stays dead.
+	private long diedAt;
 
 	TrackedOpponent(Actor actor, int tick)
 	{
@@ -72,6 +74,21 @@ class TrackedOpponent
 			lastScale = scale;
 			lastRatio = ratio;
 		}
+	}
+
+	/**
+	 * Remember that this opponent has died, the first time it is seen dead: the game says so, or its health bar shows
+	 * zero. Later health bar updates can't bring it back.
+	 *
+	 * @return true if it has died
+	 */
+	boolean checkDead(long now)
+	{
+		if (diedAt == 0 && (actor.isDead() || lastScale > 0 && lastRatio == 0))
+		{
+			diedAt = now;
+		}
+		return diedAt != 0;
 	}
 
 	boolean hasHealthSample()

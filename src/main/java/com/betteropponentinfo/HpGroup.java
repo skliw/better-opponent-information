@@ -11,6 +11,10 @@ import lombok.Data;
 @Data
 class HpGroup
 {
+	static final int MIN_FADE_MS = 100;
+	static final int MAX_FADE_MS = 5000;
+	static final int DEFAULT_FADE_MS = 1000;
+
 	static final int MIN_MAX_BARS = 1;
 	static final int MAX_MAX_BARS = 20;
 	static final int MIN_KEEP_BARS_SECONDS = 1;
@@ -39,6 +43,20 @@ class HpGroup
 	private boolean showPartyDamage = true;
 	/** How long a bar stays after the fight, in seconds. */
 	private int keepBarsSeconds = DEFAULT_KEEP_BARS_SECONDS;
+	/** Nameplates for this group's NPCs: follow the NPC nameplates card, always or never. */
+	private GroupNameplates nameplates = GroupNameplates.DEFAULT;
+	/** Nameplate style for this group's NPCs, on top of the NPC nameplates card's. */
+	private BarOverrides nameplateStyle = new BarOverrides();
+	/** False for a group that only styles nameplates: its opponents' bars stay in the HP bars card. */
+	private boolean showFrame = true;
+	/** Grow the frame while a bar's text wouldn't fit. */
+	private boolean growToFit;
+	/** Make text smaller when it wouldn't fit. */
+	private boolean shrinkText;
+	/** What a bar does when its opponent dies. */
+	private DeathMode death = DeathMode.KEEP;
+	/** How long the fade takes, in milliseconds. */
+	private int fadeMs = DEFAULT_FADE_MS;
 	/** Appearance defaults for every bar in the group. */
 	private BarOverrides defaults = new BarOverrides();
 }

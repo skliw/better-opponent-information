@@ -58,6 +58,9 @@ final class GlobalSettings
 		e.add(new Entry("namePosition", TextPosition.class, BarOverrides::getNamePosition, (o, v) -> o.setNamePosition((TextPosition) v)));
 		e.add(new Entry("levelPosition", TextPosition.class, BarOverrides::getLevelPosition, (o, v) -> o.setLevelPosition((TextPosition) v)));
 		e.add(new Entry("hpPosition", TextPosition.class, BarOverrides::getHpPosition, (o, v) -> o.setHpPosition((TextPosition) v)));
+		e.add(new Entry("queuedPosition", TextPosition.class, BarOverrides::getQueuedPosition, (o, v) -> o.setQueuedPosition((TextPosition) v)));
+		e.add(new Entry("queuedText", QueuedTextMode.class, BarOverrides::getQueuedText, (o, v) -> o.setQueuedText((QueuedTextMode) v)));
+		e.add(new Entry("queuedTextColored", Boolean.class, BarOverrides::getQueuedTextColored, (o, v) -> o.setQueuedTextColored((Boolean) v)));
 		e.add(new Entry("hpDisplay", HpDisplay.class, BarOverrides::getHpFormat, (o, v) -> o.setHpFormat((HpDisplay) v)));
 		e.add(new Entry("font", BarFont.class, BarOverrides::getFont, (o, v) -> o.setFont((BarFont) v)));
 		e.add(new Entry("customFont", String.class, BarOverrides::getCustomFont, (o, v) -> o.setCustomFont((String) v)));

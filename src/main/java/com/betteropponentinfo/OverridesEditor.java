@@ -103,7 +103,6 @@ class OverridesEditor extends JPanel
 	private final Consumer<Consumer<BarOverrides>> apply;
 	private final Consumer<Consumer<BarOverrides>> applyAndRefresh;
 	// False in the global card: there's no level above, so dropdowns list only real values
-	private final boolean allowDefault;
 	private final Map<String, Section> sections = new LinkedHashMap<>();
 	private final JButton resetAll;
 	// Set while a reset puts a control back, so the control's listener doesn't save again
@@ -117,18 +116,16 @@ class OverridesEditor extends JPanel
 	 * @param apply runs a change against the stored overrides and saves it
 	 * @param applyAndRefresh like apply, for changes to many settings at once; the panel is rebuilt to show them
 	 * @param withBreakpoints show the per-bar breakpoints section
-	 * @param allowDefault offer "Default (…)" in dropdowns; false for the global card, which has no level above
 	 */
 	OverridesEditor(BarOverrides current, BarAppearance inherited, String sectionKey, Set<String> openSections,
 		ColorPickerManager colorPickerManager, Consumer<Consumer<BarOverrides>> apply,
-		Consumer<Consumer<BarOverrides>> applyAndRefresh, boolean withBreakpoints, boolean allowDefault)
+		Consumer<Consumer<BarOverrides>> applyAndRefresh, boolean withBreakpoints)
 	{
 		this.local = current.copy();
 		this.inherited = inherited;
 		this.colorPickerManager = colorPickerManager;
 		this.apply = apply;
 		this.applyAndRefresh = applyAndRefresh;
-		this.allowDefault = allowDefault;
 
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 		setOpaque(false);
@@ -190,6 +187,10 @@ class OverridesEditor extends JPanel
 		text.body.add(text.picker);
 		enumRow(text, "HP format", HpDisplay.values(), BarOverrides::getHpFormat, BarOverrides::setHpFormat,
 			inherited.getHpDisplay(), "Hitpoints as numbers, a percentage or both");
+		enumRow(text, "Queued text", QueuedTextMode.values(), BarOverrides::getQueuedText, BarOverrides::setQueuedText,
+			inherited.getQueuedText(), "What the Queued text shows: your queued damage, the party's, both added up, or both"
+				+ " apart. Place it with the -Q chip above.");
+		queuedColorRow(text, inherited.isQueuedTextColored());
 		enumRow(text, "Font", BarFont.values(), BarOverrides::getFont, BarOverrides::setFont, inherited.getFont(),
 			"Font for text on the bar. Custom uses the font named below.");
 		textRow(text, "Custom font", BarOverrides::getCustomFont, BarOverrides::setCustomFont,
@@ -199,7 +200,7 @@ class OverridesEditor extends JPanel
 			BarOverrides::getNameSize, BarOverrides::setNameSize, inherited.getNameSize(),
 			"Text size of the name, level and hit marker");
 		intRow(text, "HP size", BarTextPainter.MIN_TEXT_SIZE, BarTextPainter.MAX_TEXT_SIZE, 2, "",
-			BarOverrides::getHpSize, BarOverrides::setHpSize, inherited.getHpSize(), "Text size of the hitpoints");
+			BarOverrides::getHpSize, BarOverrides::setHpSize, inherited.getHpSize(), "Text size of the hitpoints and queued damage");
 		boolRow(text, "Text shadow", BarOverrides::getTextShadow, BarOverrides::setTextShadow, inherited.isTextShadow(),
 			"A shadow behind text so it reads on any colour. Light themes look better without it.");
 
@@ -208,7 +209,7 @@ class OverridesEditor extends JPanel
 			Section breakpoints = section(BREAKPOINTS, sectionKey, openSections);
 			textRow(breakpoints, "Split at %", BarOverrides::getBreakpoints, BarOverrides::setBreakpoints,
 				"Percentages to split the bar at, for example 75, 50, 25. Blank uses the breakpoints list in the"
-					+ " Default group card.");
+					+ " HP bars card.");
 			intRow(breakpoints, "Gap", 0, 10, 1, " px", BarOverrides::getBreakpointGap, BarOverrides::setBreakpointGap,
 				inherited.getBreakpointGap(), "Width of the gap drawn at each breakpoint");
 		}
@@ -431,23 +432,28 @@ class OverridesEditor extends JPanel
 			(o, v) -> setter.accept(o, (Boolean) v), tooltip);
 	}
 
+	private void queuedColorRow(Section section, boolean inheritedValue)
+	{
+		List<Choice> choices = new ArrayList<>();
+		choices.add(new Choice(true, "Damage colours"));
+		choices.add(new Choice(false, "Same as text"));
+		choiceRow(section, "Queued colours", choices, inheritedValue, inheritedValue ? "Damage colours" : "Same as text",
+			BarOverrides::getQueuedTextColored, (o, v) -> o.setQueuedTextColored((Boolean) v),
+			"Damage colours: your number in the Queued damage colour and party numbers in the Party damage colour (or"
+				+ " each member's own). Same as text: everything in the Text colour.");
+	}
+
 	/**
-	 * A dropdown setting. With Default allowed, the first choice is "Default (inherited value)". Without it (the
-	 * global card, where Default would only mean "factory setting"), only real values are listed, and picking the
-	 * factory value counts as unchanged.
+	 * A dropdown setting. Only real values are listed, showing what is in use; picking the inherited value counts as
+	 * unchanged, and the row's reset button goes back to it.
 	 */
 	private void choiceRow(Section section, String label, List<Choice> values, Object inheritedValue,
 		String inheritedText, Function<BarOverrides, Object> getter, BiConsumer<BarOverrides, Object> setter,
 		String tooltip)
 	{
-		List<Choice> choices = new ArrayList<>();
-		if (allowDefault)
-		{
-			choices.add(new Choice(null, "Default (" + inheritedText + ")"));
-		}
-		choices.addAll(values);
+		List<Choice> choices = new ArrayList<>(values);
 		Object current = getter.apply(local);
-		JComboBox<Choice> combo = choiceCombo(choices, current != null || allowDefault ? current : inheritedValue);
+		JComboBox<Choice> combo = choiceCombo(choices, current != null ? current : inheritedValue);
 		combo.addActionListener(e ->
 		{
 			if (updating)
@@ -456,16 +462,11 @@ class OverridesEditor extends JPanel
 			}
 			Choice choice = (Choice) combo.getSelectedItem();
 			Object value = choice == null ? null : choice.value;
-			Object stored = !allowDefault && Objects.equals(value, inheritedValue) ? null : value;
+			Object stored = Objects.equals(value, inheritedValue) ? null : value;
 			change(o -> setter.accept(o, stored));
 		});
 		Runnable resetControl = () ->
 		{
-			if (allowDefault)
-			{
-				combo.setSelectedIndex(0);
-				return;
-			}
 			for (int i = 0; i < choices.size(); i++)
 			{
 				if (Objects.equals(choices.get(i).value, inheritedValue))
@@ -748,7 +749,7 @@ class OverridesEditor extends JPanel
 		}
 	}
 
-	// Text positions live in four fields
+	// Text positions live in five fields
 
 	static TextPosition position(BarOverrides o, BarText.Field field)
 	{
@@ -760,6 +761,8 @@ class OverridesEditor extends JPanel
 				return o.getNamePosition();
 			case LEVEL:
 				return o.getLevelPosition();
+			case QUEUED:
+				return o.getQueuedPosition();
 			default:
 				return o.getHpPosition();
 		}
@@ -777,6 +780,9 @@ class OverridesEditor extends JPanel
 				break;
 			case LEVEL:
 				o.setLevelPosition(position);
+				break;
+			case QUEUED:
+				o.setQueuedPosition(position);
 				break;
 			default:
 				o.setHpPosition(position);

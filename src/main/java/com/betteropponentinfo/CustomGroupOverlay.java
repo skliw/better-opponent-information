@@ -43,7 +43,35 @@ class CustomGroupOverlay extends HpGroupOverlay
 	boolean isActive()
 	{
 		HpGroup group = group();
-		return group != null && group.isEnabled();
+		return group != null && group.isEnabled() && group.isShowFrame();
+	}
+
+	@Override
+	DeathMode deathMode()
+	{
+		HpGroup group = group();
+		return group != null ? group.getDeath() : DeathMode.KEEP;
+	}
+
+	@Override
+	int fadeMs()
+	{
+		HpGroup group = group();
+		return group != null ? group.getFadeMs() : HpGroup.DEFAULT_FADE_MS;
+	}
+
+	@Override
+	boolean growToFit()
+	{
+		HpGroup group = group();
+		return group != null && group.isGrowToFit();
+	}
+
+	@Override
+	boolean shrinkText()
+	{
+		HpGroup group = group();
+		return group != null && group.isShrinkText();
 	}
 
 	@Override

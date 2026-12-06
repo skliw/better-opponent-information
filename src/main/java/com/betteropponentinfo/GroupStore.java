@@ -208,6 +208,23 @@ class GroupStore
 			{
 				group.setAlignment(BarAlignment.CENTER);
 			}
+			if (group.getDeath() == null)
+			{
+				group.setDeath(DeathMode.KEEP);
+			}
+			if (group.getFadeMs() == 0)
+			{
+				group.setFadeMs(HpGroup.DEFAULT_FADE_MS);
+			}
+			group.setFadeMs(clamp(group.getFadeMs(), HpGroup.MIN_FADE_MS, HpGroup.MAX_FADE_MS));
+			if (group.getNameplateStyle() == null)
+			{
+				group.setNameplateStyle(new BarOverrides());
+			}
+			if (group.getNameplates() == null)
+			{
+				group.setNameplates(GroupNameplates.DEFAULT);
+			}
 			if (group.getDefaults() == null)
 			{
 				group.setDefaults(new BarOverrides());

@@ -294,8 +294,8 @@ From [UX-REVIEW.md](UX-REVIEW.md); every finding there is built.
 - **Per-group settings:** every group (and the Default group) has Keep bars for (seconds), Queued damage and Party
   queued damage. Opponents are kept for the longest time of any group; each group drops its own older bars,
   which don't fall back to the Default group. "Several bars" is now "Multi Opponent Information".
-- **Style editor:** collapsible Style / Colours / Text / Breakpoints sections with "(n changed)" counts. Default
-  choices show the inherited value, for example "Default (Inside left)". Changed rows are marked, with a reset per
+- **Style editor:** collapsible Style / Colours / Text / Breakpoints sections with "(n changed)" counts. Dropdowns
+  list only real values, showing the inherited one until changed (no "Default" choice); ↺ resets a row. Changed rows are marked, with a reset per
   row and Reset all. Themes are clickable swatches.
 - **Text position picker:** pick Name, HP, Lvl or *, then click one of nine spots on a drawn bar; Hide and Default
   buttons.
@@ -326,11 +326,57 @@ From [UX-REVIEW.md](UX-REVIEW.md); every finding there is built.
 - Not shared: Preview, frame positions on screen, learned XP bonuses, and "seen" hints.
 - Clipboard only, so no file access is needed.
 
+### 19. Nameplates and NPC lists (unreleased)
+- **NPC lists** (`NpcFilter`): names, NPC IDs, `*` wildcards or `/regex/` (a regex takes its whole line, so it may
+  contain commas). Case is ignored; a bad regex is listed under the box and skipped. Deny beats allow; an empty
+  allow list allows all.
+- **Default group lists:** "Only show bars for" and "Never show bars for" filter opponents not in a custom group.
+  Custom groups already pick their own members, so the lists don't touch them.
+- **Nameplates card:** off by default. Show on: opponents I'm fighting, NPCs that have been hit (the game has shown
+  their health bar), or all attackable NPCs; then its own allow and deny lists, hide at full HP, hide when dead.
+  Position: anchor (game's HP bar, above head, middle of body, feet), offset, width, height, stack on shared tiles.
+  Style: its own Style / Colours / Text / Breakpoints, on top of a small preset (HP percentage and `*` above the
+  bar), on top of Defaults for all bars.
+- **Per group:** Nameplates Default / Always / Never in each group's Frame section. Always ignores Show on and the
+  lists.
+- **"Engaged"** is the existing `*` marker: NPCs you've hit. Nothing shows who an NPC is attacking (hub rule).
+- **HP:** exact from the boss bar for the boss; else the game's overhead health bar as last seen, with RuneLite's
+  known max HP. NPCs come from spawn and despawn events; nothing scans the scene.
+- **Not done:** hiding the game's own overhead HP bar (no safe API). The HP bar anchor with a wide enough nameplate
+  covers it.
+- Export / Import / Edit JSON carry every nameplate and list setting, with the nameplate style as a
+  `"nameplateStyle"` object.
+- **Round 2:** a dying NPC's nameplate stays empty (it used to jump back to full and turn green); when it dies it
+  fades out (default, with a fade time), hides at once, or stays at 0%. Show on me (exact HP). Hide the game's HP
+  bars: swaps the game's StandardHealth sprites for invisible ones of the same size, only while nameplates are
+  on, and removes only its own overrides. Groups get a Nameplate style section and a Show frame switch (off =
+  nameplates-only group; its bars stay in the Default group). Nameplate text may run past the bar's ends.
+- **Fitting text:** nameplates have Auto size (on by default): each grows to fit its inside text, never below the
+  set size. Frames have two opt-in options, for the Default group and each group: Grow to fit text (the frame
+  grows for drawing only, the saved size and dragging stay as set) and Shrink text to fit (text steps down in
+  size, then shortens or hides as before).
+- **Deaths and killing hits:** bars latch death like nameplates (a dying opponent never refills). The player's landed
+  hits stay off the bar until the game's health bar changes (or 2 ticks), so a killing blow doesn't flicker back to the
+  old HP between the queued damage clearing and the health bar updating (not for the boss bar, whose HP comes from
+  the game's boss bar). The Default group and each group get When an opponent dies (Keep at 0%, the old behaviour
+  and default; Fade out; Hide at once) and a fade time.
+- **Queued attacks:** each XP drop is its own queued attack; hitsplats count against the oldest attack still to
+  land, and only finished attacks are dropped (a tick after their last hitsplat). Before, all queued damage on an
+  opponent shared one entry, so a fast weapon's next attack was dropped with the one before it. Safety timeout for
+  a hit that never shows a hitsplat: 20 ticks (was 10).
+
+### 20. Feature switches (unreleased)
+- Four switches, shown in RuneLite's settings and the sidebar's Features card: Health bars (`showBars`),
+  Replace the game's boss bar (`replaceBossBar`), Nameplates (`nameplates`, same key as before), Share queued
+  damage with party (`shareQueuedDamage`). All on by default except nameplates.
+- Bars off: frames draw nothing, the boss bar is handed back, and the Opponent Information tip and boss setting
+  warning are skipped. Tracking keeps running for nameplates and sharing.
+- Sharing off sends a final 0 for anything already sent, so members' bars clear, then sends nothing.
+
 ## Out of scope for v1 (maybe later)
 - Animations: smooth drain, damage trail, hit flash, fade in and out
 - DPS, fight timer, time-to-kill
 - Sharing HP with friends or clan
-- Bars drawn above opponents in the game world
 - Importing and exporting groups to share setups
 
 ## Hub rules that shape this plan

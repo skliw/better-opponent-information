@@ -25,6 +25,11 @@ class BarOverrides
 	private TextPosition namePosition;
 	private TextPosition levelPosition;
 	private TextPosition hpPosition;
+	private TextPosition queuedPosition;
+	/** What the queued damage text shows. */
+	private QueuedTextMode queuedText;
+	/** Queued damage text in the queued and party colours; false uses the text colour. */
+	private Boolean queuedTextColored;
 	private HpDisplay hpFormat;
 	private BarFont font;
 	/** Font name, used when font is CUSTOM. */
@@ -68,6 +73,9 @@ class BarOverrides
 		c.namePosition = namePosition;
 		c.levelPosition = levelPosition;
 		c.hpPosition = hpPosition;
+		c.queuedPosition = queuedPosition;
+		c.queuedText = queuedText;
+		c.queuedTextColored = queuedTextColored;
 		c.hpFormat = hpFormat;
 		c.font = font;
 		c.customFont = customFont;
@@ -100,6 +108,9 @@ class BarOverrides
 		namePosition = null;
 		levelPosition = null;
 		hpPosition = null;
+		queuedPosition = null;
+		queuedText = null;
+		queuedTextColored = null;
 		hpFormat = null;
 		font = null;
 		customFont = null;
