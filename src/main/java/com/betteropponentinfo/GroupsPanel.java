@@ -70,7 +70,8 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 		"nameplates", "nameplateShowFor", BetterOpponentInfoConfig.NAMEPLATE_ALLOW_KEY, BetterOpponentInfoConfig.NAMEPLATE_DENY_KEY,
 		"nameplateHideFull", "nameplateDeath", "nameplateFadeMs", "nameplateSelf", "hideGameHpBars", "nameplateAnchor", "nameplateOffset", "nameplateWidth", "nameplateHeight",
 		"nameplateStack", "nameplateAutoSize", "nameplateHover", "keepMyGameHpBar", "keepPlayersGameHpBars", "growToFit", "shrinkText", "barDeath", "barFadeMs", BetterOpponentInfoConfig.NAMEPLATE_STYLE_KEY,
-		BetterOpponentInfoConfig.SELF_STYLE_KEY, "nameplateSelfShow"));
+		BetterOpponentInfoConfig.SELF_STYLE_KEY, "nameplateSelfShow", "nameplateSelfOwnSize", "nameplateSelfAnchor", "nameplateSelfOffset",
+		"nameplateSelfWidth", "nameplateSelfHeight", "nameplateSelfAutoSize"));
 
 	static
 	{
@@ -445,7 +446,11 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 		}
 		if (config.nameplates())
 		{
-			on.add("Nameplates");
+			on.add("NPC nameplates");
+		}
+		if (config.nameplateSelf())
+		{
+			on.add("My nameplate");
 		}
 		if (config.shareQueuedDamage())
 		{
@@ -462,8 +467,10 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 			body.add(checkRow("Replace the game's boss bar", config.replaceBossBar(), v -> setConfig("replaceBossBar", v),
 				"<html>Hide the game's boss health bar while health bars are on; the boss gets one of our bars instead.<br>"
 				+ "Turn off to keep the game's bar.</html>"));
-			body.add(checkRow("Nameplates", config.nameplates(), v -> setConfig("nameplates", v),
-				"Bars over NPCs (and optionally you) in the game world, set up in the NPC nameplates and My nameplate cards"));
+			body.add(checkRow("NPC nameplates", config.nameplates(), v -> setConfig("nameplates", v),
+				"Bars over NPCs in the game world, set up in the NPC nameplates card"));
+			body.add(checkRow("My nameplate", config.nameplateSelf(), v -> setConfig("nameplateSelf", v),
+				"A bar over your own character, set up in the My nameplate card. Works with NPC nameplates off."));
 			body.add(checkRow("Share queued damage with party", config.shareQueuedDamage(),
 				v -> setConfig("shareQueuedDamage", v), "<html>Send your queued damage to your RuneLite party, so members"
 				+ " running this plugin see it.<br>Works with every other part turned off.</html>"));
@@ -632,11 +639,12 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 			body.add(smallNote("Bars over NPCs, where the game draws its own HP bar. A group can"
 				+ " always or never show them, and give them its own style."));
 			body.add(checkRow("Show nameplates", config.nameplates(), v -> setConfig("nameplates", v),
-				"Draw a bar over NPCs in the game world. Also turns your own nameplate on or off."));
+				"Draw a bar over NPCs in the game world. Your own nameplate is switched in the My nameplate card."));
 			body.add(PanelComponents.row("Show on", combo(NameplateTarget.values(), config.nameplateShowFor(),
-				v -> setConfig("nameplateShowFor", v)), "<html>Opponents I'm fighting: NPCs you hit or that attack you.<br>"
-				+ "NPCs that have been hit: any NPC the game has shown a health bar for.<br>All attackable NPCs: every NPC"
-				+ " with an Attack option.</html>"));
+				v -> setConfig("nameplateShowFor", v)), "<html>My target only: the NPC you're attacking.<br>Fighting me: NPCs you've attacked or that have"
+				+ " attacked you, not ones still walking over.<br>Fighting or coming for me: also NPCs on their way to attack"
+				+ " you.<br>NPCs that have been hit: any NPC the game has shown a health bar for.<br>All attackable NPCs: every"
+				+ " NPC with an Attack option.</html>"));
 			body.add(smallNote(NpcFilter.HELP + "."));
 			body.add(listArea("Only show for", BetterOpponentInfoConfig.NAMEPLATE_ALLOW_KEY, config.nameplateAllowList(),
 				"Leave empty for every NPC that Show on picks"));
@@ -696,13 +704,12 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 
 	private JPanel selfNameplateCard()
 	{
-		String summary = !config.nameplates() ? "Off (nameplates are off)"
-			: config.nameplateSelf() ? config.nameplateSelfShow().toString() : "Off";
+		String summary = config.nameplateSelf() ? config.nameplateSelfShow().toString() : "Off";
 		return card(SELF_ID, cardTitle("My nameplate"), summary, null, () ->
 		{
 			JPanel body = PanelComponents.section();
-			body.add(smallNote("A nameplate over your own character, with your exact hitpoints. Needs nameplates on in"
-				+ " Features."));
+			body.add(smallNote("A nameplate over your own character, with your exact hitpoints. Works on its own, with"
+				+ " NPC nameplates on or off."));
 			body.add(checkRow("Show on me", config.nameplateSelf(), v -> setConfig("nameplateSelf", v),
 				"A nameplate over your own character, with your exact hitpoints"));
 			body.add(PanelComponents.row("Show", combo(SelfNameplateMode.values(), config.nameplateSelfShow(),
@@ -711,6 +718,23 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 			body.add(checkRow("Keep my game HP bar", config.keepMyGameHpBar(), v -> setConfig("keepMyGameHpBar", v),
 				"<html>When Show on me is off and the game's HP bars are hidden, still show the game's bar over you, the same"
 				+ " way the game does.</html>"));
+			body.add(PanelComponents.heading("Position and size"));
+			body.add(checkRow("Own position and size", config.nameplateSelfOwnSize(), v -> setConfig("nameplateSelfOwnSize", v),
+				"<html>On: your nameplate uses the settings below.<br>Off: it uses the NPC nameplates card's anchor, offset and"
+				+ " size.</html>"));
+			body.add(PanelComponents.row("Anchor", combo(NameplateAnchor.values(), config.nameplateSelfAnchor(),
+				v -> setConfig("nameplateSelfAnchor", v)), "<html>Where on you, when Own position and size is on.<br>Game's HP"
+				+ " bar: where the game draws your HP bar. Above head, Middle of body or Feet: on your character.</html>"));
+			body.add(PanelComponents.row("Offset (px)", PanelComponents.intSpinner(config.nameplateSelfOffset(), -100, 100, 1,
+				v -> setConfig("nameplateSelfOffset", v)), "Move your nameplate up (positive) or down (negative) from the anchor"));
+			body.add(PanelComponents.row("Width", PanelComponents.intSpinner(config.nameplateSelfWidth(), 20, 200, 5,
+				v -> setConfig("nameplateSelfWidth", v)), "Your nameplate's width in pixels"));
+			body.add(PanelComponents.row("Height", PanelComponents.intSpinner(config.nameplateSelfHeight(), 2, 30, 1,
+				v -> setConfig("nameplateSelfHeight", v)), "Your nameplate's bar height in pixels"));
+			body.add(checkRow("Auto size", config.nameplateSelfAutoSize(), v -> setConfig("nameplateSelfAutoSize", v),
+				"Make your nameplate wider or taller when its text wouldn't fit. Width and Height become the smallest size."));
+			body.add(smallNote("These apply when Own position and size is on."));
+
 			body.add(collapsible(styleTitle("Style", plugin.getSelfNameplateOverrides()), SELF_ID + ":style",
 				new OverridesEditor(plugin.getSelfNameplateOverrides(),
 					BarAppearance.from(config).with(BetterOpponentInfoPlugin.NAMEPLATE_PRESET).with(plugin.getNameplateOverrides()),

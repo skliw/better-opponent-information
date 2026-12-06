@@ -10,7 +10,12 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum NameplateTarget
 {
-	OPPONENTS("Opponents I'm fighting"),
+	/** Only the NPC the player is attacking. */
+	TARGET("My target only"),
+	/** NPCs the player has attacked, or that have attacked the player. */
+	FIGHTING("Fighting me"),
+	/** Also NPCs on their way to attack the player. */
+	OPPONENTS("Fighting or coming for me"),
 	DAMAGED("NPCs that have been hit"),
 	ALL("All attackable NPCs");
 

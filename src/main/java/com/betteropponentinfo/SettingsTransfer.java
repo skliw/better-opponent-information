@@ -101,6 +101,12 @@ class SettingsTransfer
 		KEYS.put("nameplateHideFull", Boolean.class);
 		KEYS.put("nameplateHover", Boolean.class);
 		KEYS.put("nameplateSelfShow", SelfNameplateMode.class);
+		KEYS.put("nameplateSelfOwnSize", Boolean.class);
+		KEYS.put("nameplateSelfAnchor", NameplateAnchor.class);
+		KEYS.put("nameplateSelfOffset", Integer.class);
+		KEYS.put("nameplateSelfWidth", Integer.class);
+		KEYS.put("nameplateSelfHeight", Integer.class);
+		KEYS.put("nameplateSelfAutoSize", Boolean.class);
 		KEYS.put("keepMyGameHpBar", Boolean.class);
 		KEYS.put("keepPlayersGameHpBars", Boolean.class);
 		KEYS.put("nameplateDeath", DeathMode.class);

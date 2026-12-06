@@ -51,8 +51,8 @@ Yama: 66, 33
 
 See [PLAN.md](PLAN.md) for the full v1 plan, including custom HP groups.
 - **Nameplates:** bars over NPCs in the game world, on the game's HP bar, above the head, mid-body or at the feet,
-  with their own style (name, HP, level and `*` marker positions, colours, shape). Show them on your opponents,
-  on NPCs that have been hit, or on every attackable NPC; stack them on shared tiles; hide at full HP or on death.
+  with their own style (name, HP, level and `*` marker positions, colours, shape). Show them on your target only, on NPCs
+  fighting you (or also ones coming for you), on NPCs that have been hit, or on every attackable NPC; stack them on shared tiles; hide at full HP or on death.
   They fade out when an NPC dies. Each group can always or never show them, and give them its own style. Optionally
   show one over yourself (always, in combat or below full HP, with its own style), also show one on the NPC under your mouse, and hide the game's own overhead HP bars
   while keeping the game's bar over you (and, if you like, other players).

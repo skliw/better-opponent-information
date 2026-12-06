@@ -105,7 +105,7 @@ public class SettingsTransferTest
 		assertFalse(SettingsTransfer.keys().contains("dragHintSeen"));
 		assertFalse(SettingsTransfer.keys().contains(GroupStore.CONFIG_KEY));
 		assertTrue(SettingsTransfer.keys().containsAll(java.util.Arrays.asList("nameplateHover", "keepMyGameHpBar",
-			"keepPlayersGameHpBars", "queuedPosition", "queuedText", "queuedTextColored")));
+			"keepPlayersGameHpBars", "nameplateSelfOwnSize", "nameplateSelfWidth", "queuedPosition", "queuedText", "queuedTextColored")));
 	}
 
 	@Test

@@ -110,12 +110,14 @@ class NameplateOverlay extends Overlay
 	@Override
 	public Dimension render(Graphics2D graphics)
 	{
-		if (!config.nameplates())
+		// NPC nameplates and the player's own nameplate are switched on separately
+		boolean npcPlates = config.nameplates();
+		if (!npcPlates && !config.nameplateSelf())
 		{
 			return null;
 		}
 
-		Frame frame = new Frame();
+		Frame frame = new Frame(false);
 		NameplateTarget target = config.nameplateShowFor();
 		DeathMode death = config.nameplateDeath();
 		long now = System.currentTimeMillis();
@@ -128,6 +130,11 @@ class NameplateOverlay extends Overlay
 			NPC npc = entry.getKey();
 			State state = entry.getValue();
 			sample(npc, state, now);
+			if (!npcPlates)
+			{
+				// Still follow their health, so nothing is stale when NPC nameplates are turned back on
+				continue;
+			}
 
 			float alpha = 1;
 			if (state.dead)
@@ -167,7 +174,7 @@ class NameplateOverlay extends Overlay
 			{
 				continue;
 			}
-			plates.add(new Plate(npc, bar, plugin.getNameplateAppearance(group), alpha, npc == hovered, npc.getIndex()));
+			plates.add(new Plate(frame, npc, bar, plugin.getNameplateAppearance(group), alpha, npc == hovered, npc.getIndex()));
 		}
 
 		Player local = client.getLocalPlayer();
@@ -178,13 +185,14 @@ class NameplateOverlay extends Overlay
 				BarData self = selfBar(local);
 				if (plugin.isPreview() || showsSelf(local, self))
 				{
-					plates.add(new Plate(local, self, plugin.getSelfNameplateAppearance(), 1, false, Integer.MAX_VALUE));
+					plates.add(new Plate(config.nameplateSelfOwnSize() ? new Frame(true) : frame, local, self,
+						plugin.getSelfNameplateAppearance(), 1, false, Integer.MAX_VALUE));
 				}
 			}
-			else if (plugin.isPreview())
+			else if (npcPlates && plugin.isPreview())
 			{
 				// A sample over the player, so the nameplate can be styled anywhere
-				plates.add(new Plate(local, PreviewBars.sample(1, null), plugin.getNameplateAppearance(null), 1, false,
+				plates.add(new Plate(frame, local, PreviewBars.sample(1, null), plugin.getNameplateAppearance(null), 1, false,
 					Integer.MAX_VALUE));
 			}
 		}
@@ -199,6 +207,7 @@ class NameplateOverlay extends Overlay
 	 */
 	private static final class Plate
 	{
+		final Frame frame;
 		final Actor actor;
 		final BarData bar;
 		final BarAppearance appearance;
@@ -208,8 +217,9 @@ class NameplateOverlay extends Overlay
 		final int order;
 		int row;
 
-		Plate(Actor actor, BarData bar, BarAppearance appearance, float alpha, boolean hovered, int order)
+		Plate(Frame frame, Actor actor, BarData bar, BarAppearance appearance, float alpha, boolean hovered, int order)
 		{
+			this.frame = frame;
 			this.actor = actor;
 			this.bar = bar;
 			this.appearance = appearance;
@@ -245,11 +255,11 @@ class NameplateOverlay extends Overlay
 				top = plate;
 				continue;
 			}
-			draw(graphics, frame, plate);
+			draw(graphics, plate.frame, plate);
 		}
 		if (top != null)
 		{
-			draw(graphics, frame, top);
+			draw(graphics, top.frame, top);
 		}
 	}
 
@@ -378,14 +388,24 @@ class NameplateOverlay extends Overlay
 		{
 			return false;
 		}
+		TrackedOpponent opponent = tracker.get(npc);
 		switch (target)
 		{
 			case ALL:
 				return true;
 			case DAMAGED:
-				return state.scale > 0 || boss || tracker.get(npc) != null;
+				return state.scale > 0 || boss || opponent != null;
+			case OPPONENTS:
+				return boss || opponent != null;
+			case TARGET:
+			{
+				Player local = client.getLocalPlayer();
+				return local != null && local.getInteracting() == npc;
+			}
 			default:
-				return boss || tracker.get(npc) != null;
+				// Fighting: an attack has happened between the player and this NPC, either way. An NPC that is only
+				// walking over (aggressive, but not attacking yet) doesn't count.
+				return boss || opponent != null && opponent.isShowable();
 		}
 	}
 
@@ -544,12 +564,25 @@ class NameplateOverlay extends Overlay
 	 */
 	private final class Frame
 	{
-		final int width = config.nameplateWidth();
-		final int height = config.nameplateHeight();
-		final int offset = config.nameplateOffset();
-		final NameplateAnchor anchor = config.nameplateAnchor();
-		final boolean autoSize = config.nameplateAutoSize();
+		final int width;
+		final int height;
+		final int offset;
+		final NameplateAnchor anchor;
+		final boolean autoSize;
 		final boolean stack = config.nameplateStack();
+
+		/**
+		 * @param self the player's own nameplate, which can have its own position and size
+		 */
+		Frame(boolean self)
+		{
+			boolean own = self && config.nameplateSelfOwnSize();
+			width = own ? config.nameplateSelfWidth() : config.nameplateWidth();
+			height = own ? config.nameplateSelfHeight() : config.nameplateHeight();
+			offset = own ? config.nameplateSelfOffset() : config.nameplateOffset();
+			anchor = own ? config.nameplateSelfAnchor() : config.nameplateAnchor();
+			autoSize = own ? config.nameplateSelfAutoSize() : config.nameplateAutoSize();
+		}
 		private final Map<BarAppearance, int[]> rows = new IdentityHashMap<>();
 
 		int[] rows(Graphics2D graphics, BarAppearance appearance)

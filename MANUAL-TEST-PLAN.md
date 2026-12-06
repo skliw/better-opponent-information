@@ -365,3 +365,22 @@ The **My nameplate** card has Show on me, Show, Keep my game HP bar and Style.
 - [ ] The theme label says applying one sets shape, colours and border here.
 - [ ] Your My nameplate style should show about 12 set here (from the theme you applied). Press Reset all: the count goes to
   nothing, and changing Shape in Shared style now changes your nameplate too.
+
+## 25. Separate nameplate switches and stricter Show on (new, unreleased) ★
+
+- [ ] Features has separate **NPC nameplates** and **My nameplate** switches. Turn NPC nameplates off with My nameplate
+  on: your nameplate still shows (by its Show setting) and NPCs get none. The reverse works too.
+- [ ] With NPC nameplates off, the game's HP bars are no longer hidden (that setting belongs to NPC nameplates).
+- [ ] NPC nameplates > Show on now defaults to **Fighting me**: walk into an area with aggressive NPCs. Ones walking over
+  to you don't get a nameplate until they attack you (an attack animation, hit or miss) or you attack them.
+- [ ] **My target only**: only the NPC you're attacking has a nameplate; it moves when you switch targets.
+- [ ] **Fighting or coming for me**: the old behaviour, aggressive NPCs show as soon as they head for you.
+- [ ] Bosses on the boss bar still get a nameplate in Fighting me and Fighting or coming for me.
+
+## 26. My nameplate position and size (new, unreleased)
+
+- [ ] My nameplate > Position and size: with **Own position and size** off, your nameplate uses the NPC nameplates
+  card's anchor, offset, width, height and auto size.
+- [ ] Turn it on and change Width, Height, Offset and Anchor: only your nameplate changes; NPC nameplates stay put.
+- [ ] Auto size on/off works for your nameplate on its own.
+- [ ] Export, then import: these come back.

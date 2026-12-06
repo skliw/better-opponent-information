@@ -78,8 +78,9 @@ public interface BetterOpponentInfoConfig extends Config
 		return true;
 	}
 
-	@ConfigItem(keyName = "nameplates", name = "Nameplates",
-		description = "Bars over NPCs in the game world. Set up in the sidebar panel's NPC nameplates and My nameplate cards.", position = 3)
+	@ConfigItem(keyName = "nameplates", name = "NPC nameplates",
+		description = "Bars over NPCs in the game world. Set up in the sidebar panel's NPC nameplates card. Your own nameplate"
+			+ " is switched separately, in the My nameplate card.", position = 3)
 	default boolean nameplates()
 	{
 		return false;
@@ -447,7 +448,7 @@ public interface BetterOpponentInfoConfig extends Config
 	@ConfigItem(keyName = "nameplateShowFor", name = "Show on", description = "Which NPCs", hidden = true)
 	default NameplateTarget nameplateShowFor()
 	{
-		return NameplateTarget.OPPONENTS;
+		return NameplateTarget.FIGHTING;
 	}
 
 	@ConfigItem(keyName = NAMEPLATE_ALLOW_KEY, name = "Only show for", description = "NPC list", hidden = true)
@@ -541,6 +542,46 @@ public interface BetterOpponentInfoConfig extends Config
 	default int nameplateHeight()
 	{
 		return 8;
+	}
+
+	@ConfigItem(keyName = "nameplateSelfOwnSize", name = "Own position and size",
+		description = "My nameplate uses its own anchor, offset and size", hidden = true)
+	default boolean nameplateSelfOwnSize()
+	{
+		return false;
+	}
+
+	@ConfigItem(keyName = "nameplateSelfAnchor", name = "My anchor", description = "Where on you", hidden = true)
+	default NameplateAnchor nameplateSelfAnchor()
+	{
+		return NameplateAnchor.HP_BAR;
+	}
+
+	@Range(min = -100, max = 100)
+	@ConfigItem(keyName = "nameplateSelfOffset", name = "My offset", description = "Pixels up", hidden = true)
+	default int nameplateSelfOffset()
+	{
+		return 0;
+	}
+
+	@Range(min = 20, max = 200)
+	@ConfigItem(keyName = "nameplateSelfWidth", name = "My width", description = "Pixels", hidden = true)
+	default int nameplateSelfWidth()
+	{
+		return 60;
+	}
+
+	@Range(min = 2, max = 30)
+	@ConfigItem(keyName = "nameplateSelfHeight", name = "My height", description = "Pixels", hidden = true)
+	default int nameplateSelfHeight()
+	{
+		return 8;
+	}
+
+	@ConfigItem(keyName = "nameplateSelfAutoSize", name = "My auto size", description = "Grow to fit text", hidden = true)
+	default boolean nameplateSelfAutoSize()
+	{
+		return true;
 	}
 
 	@ConfigItem(keyName = "nameplateAutoSize", name = "Auto size", description = "Grow to fit text", hidden = true)
