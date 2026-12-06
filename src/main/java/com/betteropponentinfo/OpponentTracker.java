@@ -13,9 +13,10 @@ import net.runelite.api.Client;
 import net.runelite.api.NPC;
 import net.runelite.api.NPCComposition;
 import net.runelite.api.Player;
+import net.runelite.client.util.Text;
 
 /**
- * Keeps the set of NPCs the player is fighting, fed by the plugin's event handlers.
+ * Keeps the set of NPCs, and players in PvP, the player is fighting, fed by the plugin's event handlers.
  * Accessed only from the client thread.
  */
 @Singleton
@@ -25,18 +26,20 @@ class OpponentTracker
 
 	private final Client client;
 	private final BossBar bossBar;
+	private final BetterOpponentInfoConfig config;
 
 	// Insertion order is the order opponents were first fought
-	private final Map<NPC, TrackedOpponent> opponents = new LinkedHashMap<>();
+	private final Map<Actor, TrackedOpponent> opponents = new LinkedHashMap<>();
 
 	@Getter
 	private int tickCount;
 
 	@Inject
-	OpponentTracker(Client client, BossBar bossBar)
+	OpponentTracker(Client client, BossBar bossBar, BetterOpponentInfoConfig config)
 	{
 		this.client = client;
 		this.bossBar = bossBar;
+		this.config = config;
 	}
 
 	Collection<TrackedOpponent> getOpponents()
@@ -51,7 +54,7 @@ class OpponentTracker
 
 	/**
 	 * The player started interacting with something, or something started interacting with the player.
-	 * This only tracks the NPC; its bar shows once an attack actually happens.
+	 * This only tracks the opponent; its bar shows once an attack actually happens.
 	 */
 	void onInteractingChanged(Actor source, Actor target)
 	{
@@ -63,10 +66,10 @@ class OpponentTracker
 
 		if (source == local)
 		{
-			// Interacting also covers talking and following, so only attackable NPCs are tracked
-			if (target instanceof NPC && isAttackable((NPC) target))
+			// Interacting also covers talking, trading and following, so only attackable opponents are tracked
+			if (isAttackable(target))
 			{
-				TrackedOpponent opponent = track((NPC) target);
+				TrackedOpponent opponent = track(target);
 				opponent.engage(tickCount);
 				if (local.getAnimation() != NO_ANIMATION)
 				{
@@ -79,9 +82,9 @@ class OpponentTracker
 
 		// Something is coming for the player. Bosses are never tracked this way: in group content that would show
 		// who the boss is focusing, which the plugin hub does not allow.
-		if (target == local && source instanceof NPC && isAttackable((NPC) source) && !bossBar.isBoss((NPC) source))
+		if (target == local && isAttackable(source) && !isBoss(source))
 		{
-			track((NPC) source).engage(tickCount);
+			track(source).engage(tickCount);
 		}
 	}
 
@@ -108,7 +111,7 @@ class OpponentTracker
 			return;
 		}
 
-		// A tracked NPC attacking the player. Bosses were never tracked as attackers, so this can't reveal focus.
+		// A tracked opponent attacking the player. Bosses were never tracked as attackers, so this can't reveal focus.
 		TrackedOpponent opponent = get(actor);
 		if (opponent != null && actor.getInteracting() == local && !isBoss(actor))
 		{
@@ -118,9 +121,9 @@ class OpponentTracker
 
 	void onHitsplat(Actor actor, boolean mine)
 	{
-		if (mine && actor instanceof NPC)
+		if (mine && isAttackable(actor))
 		{
-			TrackedOpponent opponent = track((NPC) actor);
+			TrackedOpponent opponent = track(actor);
 			opponent.markHitByMe();
 			opponent.markAttacked();
 			opponent.engage(tickCount);
@@ -142,6 +145,11 @@ class OpponentTracker
 		{
 			TrackedOpponent opponent = it.next();
 			Actor actor = opponent.getActor();
+			if (actor instanceof Player && !config.showPlayers())
+			{
+				it.remove();
+				continue;
+			}
 			if (target == actor)
 			{
 				opponent.engage(tickCount);
@@ -156,6 +164,11 @@ class OpponentTracker
 				// Being attacked by a boss never keeps its bar alive: how long the bar stayed would show who the
 				// boss is focusing
 				opponent.engage(tickCount);
+			}
+			else if (opponent.isNearby())
+			{
+				// Shown while nearby: stays until it despawns
+				continue;
 			}
 			else if (tickCount - opponent.getLastEngagedTick() > hideAfterTicks)
 			{
@@ -172,9 +185,23 @@ class OpponentTracker
 		}
 	}
 
-	void onDespawn(NPC npc)
+	/**
+	 * Mark an NPC as shown while nearby (named in a group with that option), or no longer. One that stops being
+	 * nearby-shown times out like any other opponent.
+	 */
+	void setNearby(NPC npc, boolean nearby)
 	{
-		opponents.remove(npc);
+		TrackedOpponent opponent = nearby ? track(npc) : opponents.get(npc);
+		if (opponent != null && opponent.isNearby() != nearby)
+		{
+			opponent.setNearby(nearby);
+			opponent.engage(tickCount);
+		}
+	}
+
+	void onDespawn(Actor actor)
+	{
+		opponents.remove(actor);
 	}
 
 	boolean isAttackingMe(TrackedOpponent opponent)
@@ -191,17 +218,55 @@ class OpponentTracker
 
 	private TrackedOpponent get(Actor actor)
 	{
-		return actor instanceof NPC ? opponents.get(actor) : null;
+		return actor == null ? null : opponents.get(actor);
 	}
 
-	private TrackedOpponent track(NPC npc)
+	private TrackedOpponent track(Actor actor)
 	{
-		return opponents.computeIfAbsent(npc, n -> new TrackedOpponent(n, tickCount));
+		return opponents.computeIfAbsent(actor, a -> new TrackedOpponent(a, tickCount));
 	}
 
 	private boolean isBoss(Actor actor)
 	{
 		return actor instanceof NPC && bossBar.isBoss((NPC) actor);
+	}
+
+	/**
+	 * @return true if this actor can be fought: an attackable NPC, or another player where the game lets you attack
+	 * players (and player bars are turned on)
+	 */
+	private boolean isAttackable(Actor actor)
+	{
+		if (actor instanceof NPC)
+		{
+			return isAttackable((NPC) actor);
+		}
+		if (actor instanceof Player)
+		{
+			return actor != client.getLocalPlayer() && config.showPlayers() && canAttackPlayers();
+		}
+		return false;
+	}
+
+	/**
+	 * @return true where the game offers "Attack" on players: the Wilderness, PvP worlds, LMS and so on. Elsewhere,
+	 * interacting with a player is following or trading, never a fight.
+	 */
+	private boolean canAttackPlayers()
+	{
+		String[] options = client.getPlayerOptions();
+		if (options == null)
+		{
+			return false;
+		}
+		for (String option : options)
+		{
+			if (option != null && "Attack".equalsIgnoreCase(Text.removeTags(option)))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

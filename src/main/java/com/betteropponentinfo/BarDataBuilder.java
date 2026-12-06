@@ -6,10 +6,20 @@ import java.util.Comparator;
 import java.util.List;
 import javax.inject.Inject;
 import javax.inject.Singleton;
+import java.util.HashMap;
+import java.util.Map;
+import net.runelite.api.Actor;
+import net.runelite.api.Client;
 import net.runelite.api.NPC;
 import net.runelite.api.NPCComposition;
 import net.runelite.api.ParamID;
+import net.runelite.api.Player;
 import net.runelite.client.game.NPCManager;
+import net.runelite.client.hiscore.HiscoreEndpoint;
+import net.runelite.client.hiscore.HiscoreManager;
+import net.runelite.client.hiscore.HiscoreResult;
+import net.runelite.client.hiscore.HiscoreSkill;
+import net.runelite.client.hiscore.Skill;
 import net.runelite.client.util.Text;
 
 /**
@@ -24,10 +34,24 @@ class BarDataBuilder
 	private final OpponentTracker tracker;
 	private final BossBar bossBar;
 	private final NPCManager npcManager;
+	private final Client client;
+	private final HiscoreManager hiscoreManager;
+	private final BetterOpponentInfoConfig config;
+	private final QueuedDamageTracker queuedDamage;
+	private final PartyQueuedDamage partyQueuedDamage;
+
+	// Hitpoints levels looked up on the hiscores, by player name
+	private final Map<String, Integer> playerHitpoints = new HashMap<>();
 
 	@Inject
-	BarDataBuilder(OpponentTracker tracker, BossBar bossBar, NPCManager npcManager)
+	BarDataBuilder(OpponentTracker tracker, BossBar bossBar, NPCManager npcManager, Client client,
+		HiscoreManager hiscoreManager, BetterOpponentInfoConfig config, QueuedDamageTracker queuedDamage, PartyQueuedDamage partyQueuedDamage)
 	{
+		this.partyQueuedDamage = partyQueuedDamage;
+		this.queuedDamage = queuedDamage;
+		this.client = client;
+		this.hiscoreManager = hiscoreManager;
+		this.config = config;
 		this.tracker = tracker;
 		this.bossBar = bossBar;
 		this.npcManager = npcManager;
@@ -52,7 +76,13 @@ class BarDataBuilder
 			{
 				continue;
 			}
-			if (bossShowing && bossBar.isBoss(opponent.getActor()))
+			Actor actor = opponent.getActor();
+			if (actor instanceof Player)
+			{
+				bars.add(buildPlayerBar(opponent, (Player) actor));
+				continue;
+			}
+			if (bossShowing && bossBar.isBoss((NPC) actor))
 			{
 				// Already covered by the boss bar, with exact hitpoints
 				continue;
@@ -81,14 +111,22 @@ class BarDataBuilder
 		// Look up the actual NPC, if tracked, for target / engaged / first-fought info
 		boolean target = false;
 		boolean engaged = false;
+		int queued = 0;
+		List<BarData.QueuedPart> partyQueued = new ArrayList<>();
 		int firstTick = tracker.getTickCount();
 		for (TrackedOpponent opponent : tracker.getOpponents())
 		{
-			NPC npc = opponent.getActor();
+			if (!(opponent.getActor() instanceof NPC))
+			{
+				continue;
+			}
+			NPC npc = (NPC) opponent.getActor();
 			if (bossBar.isBoss(npc))
 			{
 				target |= tracker.isCurrentTarget(npc);
 				engaged |= opponent.isHitByMe();
+				queued += queuedDamage.getQueued(npc);
+				partyQueued.addAll(partyQueuedDamage.partsFor(npc));
 				firstTick = Math.min(firstTick, opponent.getFirstTick());
 			}
 		}
@@ -107,12 +145,14 @@ class BarDataBuilder
 			.lastEngagedTick(tracker.getTickCount())
 			.extraCurrent(bossBar.isExtraBarShowing() ? bossBar.getExtraCurrent() : 0)
 			.extraMax(bossBar.isExtraBarShowing() ? bossBar.getExtraMax() : 0)
+			.queuedDamage(queued)
+			.partyQueued(partyQueued)
 			.build();
 	}
 
 	private BarData buildOpponentBar(TrackedOpponent opponent)
 	{
-		NPC npc = opponent.getActor();
+		NPC npc = (NPC) opponent.getActor();
 		Integer knownMax = npcManager.getHealth(npc.getId());
 		boolean known = knownMax != null && knownMax > 0;
 
@@ -152,9 +192,93 @@ class BarDataBuilder
 			.target(tracker.isCurrentTarget(npc))
 			.engaged(opponent.isHitByMe())
 			.attackingMe(tracker.isAttackingMe(opponent))
+			.queuedDamage(queuedDamage.getQueued(opponent.getActor()))
+			.partyQueued(partyQueuedDamage.partsFor(npc))
+			.firstTick(opponent.getFirstTick())
+			.nearby(opponent.isNearby())
+			.lastEngagedTick(opponent.getLastEngagedTick())
+			.build();
+	}
+
+	private BarData buildPlayerBar(TrackedOpponent opponent, Player player)
+	{
+		String name = playerName(player);
+		Integer knownMax = config.lookupPlayerHp() ? lookUpHitpoints(name) : null;
+		boolean known = knownMax != null && knownMax > 0;
+
+		int current;
+		int max;
+		if (player.isDead())
+		{
+			current = 0;
+			max = known ? knownMax : 1;
+		}
+		else if (!opponent.hasHealthSample())
+		{
+			max = known ? knownMax : 1;
+			current = max;
+		}
+		else if (known)
+		{
+			max = knownMax;
+			current = HealthMath.estimateHealth(opponent.getLastRatio(), opponent.getLastScale(), max);
+		}
+		else
+		{
+			max = opponent.getLastScale();
+			current = opponent.getLastRatio();
+		}
+
+		return BarData.builder()
+			.key(player)
+			.name(name)
+			.combatLevel(player.getCombatLevel())
+			.currentHp(current)
+			.maxHp(max)
+			.hitpointsKnown(known)
+			.player(true)
+			.target(tracker.isCurrentTarget(player))
+			.engaged(opponent.isHitByMe())
+			.attackingMe(tracker.isAttackingMe(opponent))
+			.queuedDamage(queuedDamage.getQueued(opponent.getActor()))
 			.firstTick(opponent.getFirstTick())
 			.lastEngagedTick(opponent.getLastEngagedTick())
 			.build();
+	}
+
+	/**
+	 * @return the player's Hitpoints level from the hiscores, or null while it is being looked up or if they aren't
+	 * on the hiscores. RuneLite's hiscore client looks it up in the background and caches it.
+	 */
+	private Integer lookUpHitpoints(String name)
+	{
+		Integer cached = playerHitpoints.get(name);
+		if (cached != null)
+		{
+			return cached;
+		}
+		HiscoreResult result = hiscoreManager.lookupAsync(name, HiscoreEndpoint.fromWorldTypes(client.getWorldType()));
+		if (result == null)
+		{
+			return null;
+		}
+		Skill hitpoints = result.getSkill(HiscoreSkill.HITPOINTS);
+		int level = hitpoints != null ? hitpoints.getLevel() : 0;
+		if (level > 0)
+		{
+			if (playerHitpoints.size() > 500)
+			{
+				playerHitpoints.clear();
+			}
+			playerHitpoints.put(name, level);
+			return level;
+		}
+		return null;
+	}
+
+	static String playerName(Player player)
+	{
+		return Text.removeTags(Strings.nullToEmpty(player.getName())).replace(' ', ' ');
 	}
 
 	static String displayName(NPC npc)

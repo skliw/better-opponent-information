@@ -4,11 +4,15 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
+import java.awt.GraphicsEnvironment;
+import java.awt.RenderingHints;
 import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -34,19 +38,65 @@ final class BarTextPainter
 	private static final TextPosition.Column[] COLUMNS = {
 		TextPosition.Column.LEFT, TextPosition.Column.CENTER, TextPosition.Column.RIGHT};
 
-	private static final Map<Integer, Font> FONTS = new ConcurrentHashMap<>();
+	private static final Map<String, Font> FONTS = new ConcurrentHashMap<>();
+	// Lower-case names of installed font families, loaded the first time a custom font is used
+	private static volatile Set<String> installedFonts;
 
 	private BarTextPainter()
 	{
 	}
 
 	/**
-	 * @return the game's small font at the given size, cached
+	 * @return the appearance's font at the given size, cached
 	 */
-	static Font font(int size)
+	static Font font(BarAppearance appearance, int size)
 	{
 		int clamped = Math.max(MIN_TEXT_SIZE, Math.min(MAX_TEXT_SIZE, size));
-		return FONTS.computeIfAbsent(clamped, s -> FontManager.getRunescapeSmallFont().deriveFont((float) s));
+		Font base = baseFont(appearance);
+		return FONTS.computeIfAbsent(base.getName() + ':' + clamped, k -> base.deriveFont(Font.PLAIN, (float) clamped));
+	}
+
+	private static Font baseFont(BarAppearance appearance)
+	{
+		BarFont font = appearance.getFont() != null ? appearance.getFont() : BarFont.RUNESCAPE_SMALL;
+		switch (font)
+		{
+			case RUNESCAPE:
+				return FontManager.getRunescapeFont();
+			case RUNESCAPE_BOLD:
+				return FontManager.getRunescapeBoldFont();
+			case CUSTOM:
+				if (isCustomFontInstalled(appearance))
+				{
+					return new Font(appearance.getCustomFont().trim(), Font.PLAIN, 16);
+				}
+				return FontManager.getRunescapeSmallFont();
+			default:
+				return FontManager.getRunescapeSmallFont();
+		}
+	}
+
+	/**
+	 * @return true if the appearance uses a custom font that is installed. Other fonts fall back to RuneScape Small.
+	 */
+	static boolean isCustomFontInstalled(BarAppearance appearance)
+	{
+		String name = appearance.getCustomFont();
+		if (appearance.getFont() != BarFont.CUSTOM || name == null || name.trim().isEmpty())
+		{
+			return false;
+		}
+		Set<String> installed = installedFonts;
+		if (installed == null)
+		{
+			installed = new HashSet<>();
+			for (String family : GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames())
+			{
+				installed.add(family.toLowerCase(Locale.ROOT));
+			}
+			installedFonts = installed;
+		}
+		return installed.contains(name.trim().toLowerCase(Locale.ROOT));
 	}
 
 	/**
@@ -59,7 +109,7 @@ final class BarTextPainter
 		{
 			if (appearance.position(field).getRow() == row)
 			{
-				FontMetrics fm = g.getFontMetrics(font(appearance.textSize(field)));
+				FontMetrics fm = g.getFontMetrics(font(appearance, appearance.textSize(field)));
 				height = Math.max(height, fm.getAscent() + fm.getDescent());
 			}
 		}
@@ -67,17 +117,39 @@ final class BarTextPainter
 	}
 
 	/**
-	 * @param bar the bar's own rectangle; text above and below is drawn just outside it
-	 * @param insideHeight height of the bar's main part, which inside text is centred on
+	 * @param bar the bar's own rectangle; text above and below is drawn just outside it. Inside text is centred on
+	 * the whole bar, including any extra bar, so it sits in the same place whether or not an extra bar shows.
 	 */
-	static void paint(Graphics2D g, Rectangle bar, int insideHeight, BarData data, BarAppearance appearance)
+	static void paint(Graphics2D g, Rectangle bar, BarData data, BarAppearance appearance)
+	{
+		// The game's fonts are pixel fonts and look best without smoothing; installed fonts need it
+		boolean smooth = isCustomFontInstalled(appearance);
+		Object previousHint = g.getRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING);
+		if (smooth)
+		{
+			g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+		}
+		try
+		{
+			paintRows(g, bar, data, appearance);
+		}
+		finally
+		{
+			if (smooth && previousHint != null)
+			{
+				g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, previousHint);
+			}
+		}
+	}
+
+	private static void paintRows(Graphics2D g, Rectangle bar, BarData data, BarAppearance appearance)
 	{
 		for (TextPosition.Row row : new TextPosition.Row[]{TextPosition.Row.ABOVE, TextPosition.Row.INSIDE, TextPosition.Row.BELOW})
 		{
 			Map<BarText.Field, String> texts = new EnumMap<>(BarText.Field.class);
 			int ascent = 0;
 			int descent = 0;
-			int inner = insideHeight - appearance.getBorderWidth() * 2;
+			int inner = bar.height - appearance.getBorderWidth() * 2;
 			for (BarText.Field field : BarText.Field.values())
 			{
 				if (appearance.position(field).getRow() != row)
@@ -85,7 +157,7 @@ final class BarTextPainter
 					continue;
 				}
 				String text = BarText.text(field, data, appearance.getHpDisplay());
-				FontMetrics fm = g.getFontMetrics(font(appearance.textSize(field)));
+				FontMetrics fm = g.getFontMetrics(font(appearance, appearance.textSize(field)));
 				if (text.isEmpty() || (row == TextPosition.Row.INSIDE && fm.getAscent() > inner + 2))
 				{
 					// Nothing to show, or too big for the bar: hide it rather than squash it
@@ -114,7 +186,7 @@ final class BarTextPainter
 			}
 			else
 			{
-				baseline = bar.y + (insideHeight + ascent - descent) / 2;
+				baseline = bar.y + (bar.height + ascent - descent) / 2;
 				padding = INSIDE_PADDING + appearance.getBorderWidth();
 			}
 
@@ -255,7 +327,7 @@ final class BarTextPainter
 				continue;
 			}
 			String text = BarText.separator(previous, field) + texts.get(field);
-			segments.add(new Segment(text, font(appearance.textSize(field))));
+			segments.add(new Segment(text, font(appearance, appearance.textSize(field))));
 			previous = field;
 		}
 		return segments;

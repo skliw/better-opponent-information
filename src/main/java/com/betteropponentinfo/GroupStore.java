@@ -2,9 +2,8 @@ package com.betteropponentinfo;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
-import com.google.gson.reflect.TypeToken;
-import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -27,9 +26,6 @@ import net.runelite.client.config.ConfigManager;
 class GroupStore
 {
 	static final String CONFIG_KEY = "groups";
-	private static final Type LIST_TYPE = new TypeToken<List<HpGroup>>()
-	{
-	}.getType();
 
 	enum Change
 	{
@@ -110,10 +106,10 @@ class GroupStore
 	 */
 	synchronized void update(Change change, Object source, Consumer<List<HpGroup>> mutator)
 	{
-		List<HpGroup> copy = parse(gson.toJson(groups, LIST_TYPE));
+		List<HpGroup> copy = parse(gson.toJson(groups.toArray(new HpGroup[0])));
 		mutator.accept(copy);
 		sanitize(copy);
-		String json = gson.toJson(copy, LIST_TYPE);
+		String json = gson.toJson(copy.toArray(new HpGroup[0]));
 		lastJson = json;
 		groups = Collections.unmodifiableList(copy);
 		configManager.setConfiguration(BetterOpponentInfoConfig.GROUP, CONFIG_KEY, json);
@@ -138,6 +134,16 @@ class GroupStore
 		});
 	}
 
+	/**
+	 * @return a deep copy of a group with a new ID, so it gets its own frame
+	 */
+	HpGroup duplicate(HpGroup group)
+	{
+		HpGroup copy = gson.fromJson(gson.toJson(group), HpGroup.class);
+		copy.setId(UUID.randomUUID().toString());
+		return copy;
+	}
+
 	static HpGroup newGroup()
 	{
 		HpGroup group = new HpGroup();
@@ -153,8 +159,8 @@ class GroupStore
 		}
 		try
 		{
-			List<HpGroup> parsed = gson.fromJson(json, LIST_TYPE);
-			List<HpGroup> result = parsed == null ? new ArrayList<>() : new ArrayList<>(parsed);
+			HpGroup[] parsed = gson.fromJson(json, HpGroup[].class);
+			List<HpGroup> result = parsed == null ? new ArrayList<>() : new ArrayList<>(Arrays.asList(parsed));
 			sanitize(result);
 			return result;
 		}
@@ -194,6 +200,10 @@ class GroupStore
 			{
 				group.setGrowDirection(GrowDirection.DOWN);
 			}
+			if (group.getLayout() == null)
+			{
+				group.setLayout(BarLayout.HORIZONTAL);
+			}
 			if (group.getAlignment() == null)
 			{
 				group.setAlignment(BarAlignment.CENTER);
@@ -204,6 +214,7 @@ class GroupStore
 			}
 			group.setMaxBars(clamp(group.getMaxBars(), HpGroup.MIN_MAX_BARS, HpGroup.MAX_MAX_BARS));
 			group.setSpacing(clamp(group.getSpacing(), 0, 20));
+			group.setKeepBarsSeconds(clamp(group.getKeepBarsSeconds(), HpGroup.MIN_KEEP_BARS_SECONDS, HpGroup.MAX_KEEP_BARS_SECONDS));
 			group.setWidth(clamp(group.getWidth(), FrameLayout.MIN_BAR_WIDTH, FrameLayout.MAX_BAR_WIDTH));
 			group.setUnitHeight(clamp(group.getUnitHeight(), FrameLayout.MIN_BAR_HEIGHT, FrameLayout.MAX_BAR_HEIGHT));
 

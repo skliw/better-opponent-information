@@ -1,28 +1,30 @@
 package com.betteropponentinfo;
 
 import lombok.Getter;
-import net.runelite.api.NPC;
+import net.runelite.api.Actor;
 
 /**
- * Something the player is fighting, and what is known about its health.
+ * Something the player is fighting (an NPC, or a player in PvP), and what is known about its health.
  */
 @Getter
 class TrackedOpponent
 {
-	private final NPC actor;
+	private final Actor actor;
 	/** Tick this opponent was first tracked, used for "most recent" ordering. */
 	private final int firstTick;
 	/** Last tick the player and this opponent were engaged. */
 	private int lastEngagedTick;
 	/** True once the player has landed a hitsplat on it. */
 	private boolean hitByMe;
-	/** True once an attack has happened between the player and this NPC, so its bar can show. */
+	/** Named in a group as "show while nearby": shows without a fight and stays until it despawns. */
+	private boolean nearby;
+	/** True once an attack has happened between the player and this opponent, so its bar can show. */
 	private boolean attacked;
 	// Last overhead health bar seen; the game hides it a few seconds after each hit
 	private int lastRatio = -1;
 	private int lastScale = -1;
 
-	TrackedOpponent(NPC actor, int tick)
+	TrackedOpponent(Actor actor, int tick)
 	{
 		this.actor = actor;
 		this.firstTick = tick;
@@ -39,17 +41,23 @@ class TrackedOpponent
 		hitByMe = true;
 	}
 
+	void setNearby(boolean nearby)
+	{
+		this.nearby = nearby;
+	}
+
 	void markAttacked()
 	{
 		attacked = true;
 	}
 
 	/**
-	 * @return true once the bar should show: after an attack, or once the game has shown its health bar
+	 * @return true once the bar should show: after an attack, once the game has shown its health bar, or right away
+	 * for an opponent shown while nearby
 	 */
 	boolean isShowable()
 	{
-		return attacked || hasHealthSample();
+		return nearby || attacked || hasHealthSample();
 	}
 
 	/**

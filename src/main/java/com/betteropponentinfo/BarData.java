@@ -1,5 +1,7 @@
 package com.betteropponentinfo;
 
+import java.util.Collections;
+import java.util.List;
 import lombok.Builder;
 import lombok.Value;
 
@@ -20,6 +22,8 @@ class BarData
 	boolean hitpointsKnown;
 	/** On the game's boss bar. */
 	boolean boss;
+	/** Another player (PvP). */
+	boolean player;
 	/** The player's current target. */
 	boolean target;
 	/** The player has hit this opponent. */
@@ -30,13 +34,42 @@ class BarData
 	int firstTick;
 	/** Last tick the player and this opponent were engaged. */
 	int lastEngagedTick;
+	/** Shown because a group wants it while nearby; never times out. */
+	boolean nearby;
 	/** The game's extra boss bar (such as a charge bar); 0 max when there is none. */
 	int extraCurrent;
 	int extraMax;
+	/** Damage the player has dealt that hasn't landed yet. */
+	int queuedDamage;
+	/** Party members' damage that hasn't landed yet, one part per member. */
+	@Builder.Default
+	List<QueuedPart> partyQueued = Collections.emptyList();
+
+	/**
+	 * One party member's queued damage. The slot picks their colour.
+	 */
+	@Value
+	static class QueuedPart
+	{
+		int damage;
+		int slot;
+	}
 
 	double fraction()
 	{
 		return maxHp > 0 ? Math.max(0, Math.min(1, currentHp / (double) maxHp)) : 0;
+	}
+
+	/**
+	 * @return the share of the bar that queued damage will take off, never more than the health left
+	 */
+	double queuedFraction()
+	{
+		if (maxHp <= 0 || queuedDamage <= 0)
+		{
+			return 0;
+		}
+		return Math.min(fraction(), queuedDamage / (double) maxHp);
 	}
 
 	boolean hasExtraBar()

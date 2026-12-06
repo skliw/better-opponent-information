@@ -5,10 +5,14 @@ import net.runelite.client.config.Alpha;
 import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
-import net.runelite.client.config.ConfigSection;
 import net.runelite.client.config.Range;
 import net.runelite.client.config.Units;
 
+/**
+ * Behaviour settings show in RuneLite's settings panel. Everything visual (the default group, bar look, text and
+ * breakpoints) is edited in the plugin's sidebar panel; those items are hidden here but stored the same way.
+ * Never rename a key without a migration.
+ */
 @ConfigGroup(BetterOpponentInfoConfig.GROUP)
 public interface BetterOpponentInfoConfig extends Config
 {
@@ -16,26 +20,47 @@ public interface BetterOpponentInfoConfig extends Config
 	String BAR_WIDTH_KEY = "barWidth";
 	String BAR_HEIGHT_KEY = "barHeight";
 	String BREAKPOINTS_KEY = "breakpoints";
+	/** Old "hide after" setting in ticks, migrated to {@link #keepBarsSeconds()}. */
+	String OLD_HIDE_AFTER_KEY = "hideAfter";
+	String KEEP_BARS_KEY = "keepBarsSeconds";
+	/** Old party colour mode (Per member / One color); now a party colour set means one colour. */
+	String OLD_PARTY_COLORS_KEY = "partyColors";
 
-	@ConfigSection(name = "Default Group", description = "Bars for opponents not in a custom group. Custom groups are set up"
-		+ " in the sidebar panel.", position = 1)
-	String defaultGroupSection = "defaultGroup";
+	// Notes: RuneLite has no text-only setting, but draws a setting of a type it doesn't know (void) as its label
+	// alone, and skips it when saving defaults. Labels accept HTML, so the text can wrap.
+	String NOTE_STYLE = "<html><div style='width:165px'>";
 
-	@ConfigSection(name = "Bar", description = "Bar size and colours. Custom groups can override these.", position = 2)
-	String barSection = "bar";
+	@ConfigItem(
+		keyName = "sidebarNote",
+		name = NOTE_STYLE + "<b>Bars, styles, groups, queued damage, party and PvP</b> are set in this plugin's sidebar panel: click"
+			+ " the health bar icon in RuneLite's toolbar.</div></html>",
+		description = "The Default group, how bars look, text, custom groups, party colours and sharing settings are"
+			+ " all in the sidebar panel.",
+		position = -2
+	)
+	default void sidebarNote()
+	{
+	}
 
-	@ConfigSection(name = "Text", description = "Text shown on the bar. Custom groups can override these.", position = 3)
-	String textSection = "text";
+	@ConfigItem(
+		keyName = "setupNote",
+		name = NOTE_STYLE + "<b>Works best with:</b><br>- Party plugin on (for party queued damage)<br>"
+			+ "- Opponent Information off<br>- The game's boss health bar on (for exact boss HP)</div></html>",
+		description = "Opponent Information shows a second health bar. The game's boss health bar setting gives exact"
+			+ " boss HP; the plugin hides the game's bar and shows its own.",
+		position = -1
+	)
+	default void setupNote()
+	{
+	}
 
-	@ConfigSection(name = "Breakpoints", description = "Split the bar at phase thresholds", position = 4, closedByDefault = true)
-	String breakpointsSection = "breakpoints";
-
-	// General
+	// General (shown)
 
 	@ConfigItem(
 		keyName = "preview",
 		name = "Preview",
-		description = "Show sample bars in every group so you can position, resize and style them outside combat",
+		description = "Show sample bars in every group so you can place and style them outside combat. Also in the"
+			+ " sidebar panel.",
 		position = 0
 	)
 	default boolean preview()
@@ -43,346 +68,287 @@ public interface BetterOpponentInfoConfig extends Config
 		return false;
 	}
 
-	// Default group
-
 	@ConfigItem(
-		keyName = "multiCombat",
-		name = "Multi Combat Health Bars",
-		description = "Show a bar for each opponent instead of just your current one",
-		position = 0,
-		section = defaultGroupSection
+		keyName = "autoPreview",
+		name = "Preview while sidebar is open",
+		description = "Show sample bars automatically while the plugin's sidebar panel is open",
+		position = 1
 	)
+	default boolean autoPreview()
+	{
+		return true;
+	}
+
+	// Players (hidden: edited in the sidebar's Default group card)
+
+	@ConfigItem(keyName = "showPlayers", name = "Show players", description = "Bars for players you fight where the"
+		+ " game lets you attack players", hidden = true)
+	default boolean showPlayers()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "lookupPlayerHp", name = "Look up player HP", description = "Look up opponents' Hitpoints"
+		+ " level on the hiscores", hidden = true)
+	default boolean lookupPlayerHp()
+	{
+		return false;
+	}
+
+	@Alpha
+	@ConfigItem(keyName = "partyColor", name = "Party damage", description = "One colour for party members'"
+		+ " queued damage; unset gives each member their own", hidden = true)
+	default Color partyColor()
+	{
+		return null;
+	}
+
+	// Default group (hidden: edited in the sidebar)
+
+	@Range(min = 1, max = 60)
+	@Units(Units.SECONDS)
+	@ConfigItem(keyName = KEEP_BARS_KEY, name = "Keep bars after combat for", description = "How long a bar stays"
+		+ " after you stop fighting", hidden = true)
+	default int keepBarsSeconds()
+	{
+		return 5;
+	}
+
+	@ConfigItem(keyName = "queuedDamage", name = "Queued damage", description = "Show your queued damage",
+		hidden = true)
+	default boolean queuedDamage()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "partyQueuedDamage", name = "Party queued damage", description = "Show party members'"
+		+ " queued damage", hidden = true)
+	default boolean partyQueuedDamage()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "multiCombat", name = "Multi Opponent Information",
+		description = "One bar per opponent", hidden = true)
 	default boolean multiCombat()
 	{
 		return false;
 	}
 
-	@ConfigItem(
-		keyName = "trackMode",
-		name = "Track",
-		description = "Which opponents get a bar with Multi Combat Health Bars on. Your current target always does."
-			+ "<br>Bosses never get a bar just for attacking you.",
-		position = 1,
-		section = defaultGroupSection
-	)
+	@ConfigItem(keyName = "trackMode", name = "Show bars for", description = "Which opponents get bars", hidden = true)
 	default TrackMode trackMode()
 	{
 		return TrackMode.BOTH;
 	}
 
-	@ConfigItem(
-		keyName = "sortMode",
-		name = "Sort by",
-		description = "Order of the bars with Multi Combat Health Bars on",
-		position = 2,
-		section = defaultGroupSection
-	)
+	@ConfigItem(keyName = "sortMode", name = "Sort by", description = "Order of bars", hidden = true)
 	default SortMode sortMode()
 	{
 		return SortMode.BOSSES_FIRST;
 	}
 
 	@Range(min = 2, max = 10)
-	@ConfigItem(
-		keyName = "maxBars",
-		name = "Max bars",
-		description = "Most bars shown at once with Multi Combat Health Bars on",
-		position = 3,
-		section = defaultGroupSection
-	)
+	@ConfigItem(keyName = "maxBars", name = "Max bars", description = "Most bars at once", hidden = true)
 	default int maxBars()
 	{
 		return 4;
 	}
 
-	@ConfigItem(
-		keyName = "growDirection",
-		name = "Grow direction",
-		description = "Which way extra bars are added",
-		position = 4,
-		section = defaultGroupSection
-	)
+	@ConfigItem(keyName = "layout", name = "Layout", description = "Horizontal or vertical", hidden = true)
+	default BarLayout layout()
+	{
+		return BarLayout.HORIZONTAL;
+	}
+
+	@ConfigItem(keyName = "growDirection", name = "New bars", description = "Where new bars appear", hidden = true)
 	default GrowDirection growDirection()
 	{
 		return GrowDirection.DOWN;
 	}
 
 	@Range(max = 20)
-	@Units(Units.PIXELS)
-	@ConfigItem(
-		keyName = "barSpacing",
-		name = "Bar spacing",
-		description = "Gap between bars",
-		position = 5,
-		section = defaultGroupSection
-	)
+	@ConfigItem(keyName = "barSpacing", name = "Spacing", description = "Gap between bars", hidden = true)
 	default int barSpacing()
 	{
 		return 2;
 	}
 
-	@Range(min = 1, max = 100)
-	@Units(Units.TICKS)
-	@ConfigItem(
-		keyName = "hideAfter",
-		name = "Hide after",
-		description = "How long a bar stays after combat with that opponent ends",
-		position = 6,
-		section = defaultGroupSection
-	)
-	default int hideAfter()
-	{
-		return 8;
-	}
-
-	// Bar
-
 	@Range(min = FrameLayout.MIN_BAR_WIDTH, max = FrameLayout.MAX_BAR_WIDTH)
-	@Units(Units.PIXELS)
-	@ConfigItem(
-		keyName = BAR_WIDTH_KEY,
-		name = "Width",
-		description = "Bar width. Also changes when you resize the frame by dragging (hold Alt).",
-		position = 0,
-		section = barSection
-	)
+	@ConfigItem(keyName = BAR_WIDTH_KEY, name = "Width", description = "Frame width", hidden = true)
 	default int barWidth()
 	{
 		return 200;
 	}
 
 	@Range(min = FrameLayout.MIN_BAR_HEIGHT, max = FrameLayout.MAX_BAR_HEIGHT)
-	@Units(Units.PIXELS)
-	@ConfigItem(
-		keyName = BAR_HEIGHT_KEY,
-		name = "Height",
-		description = "Height of each bar. Also changes when you resize the frame by dragging (hold Alt).",
-		position = 1,
-		section = barSection
-	)
+	@ConfigItem(keyName = BAR_HEIGHT_KEY, name = "Normal bar height", description = "Bar height", hidden = true)
 	default int barHeight()
 	{
 		return 20;
 	}
 
+	@ConfigItem(keyName = BREAKPOINTS_KEY, name = "Breakpoints", description = "Name: percentages, one per line",
+		hidden = true)
+	default String breakpoints()
+	{
+		return "";
+	}
+
+	// Defaults for all bars (hidden: edited in the sidebar)
+
+	@ConfigItem(keyName = "shape", name = "Shape", description = "Bar shape", hidden = true)
+	default BarShape shape()
+	{
+		return BarShape.OLD_SCHOOL;
+	}
+
+	@ConfigItem(keyName = "colorMode", name = "Color mode", description = "Solid or gradient", hidden = true)
+	default ColorMode colorMode()
+	{
+		return ColorMode.SOLID;
+	}
+
 	@Range(max = 6)
-	@Units(Units.PIXELS)
-	@ConfigItem(
-		keyName = "borderWidth",
-		name = "Border width",
-		description = "Border thickness, 0 for none",
-		position = 2,
-		section = barSection
-	)
+	@ConfigItem(keyName = "borderWidth", name = "Border width", description = "Border thickness", hidden = true)
 	default int borderWidth()
 	{
 		return 1;
 	}
 
 	@Alpha
-	@ConfigItem(
-		keyName = "healthColor",
-		name = "Health color",
-		description = "Remaining health",
-		position = 3,
-		section = barSection
-	)
+	@ConfigItem(keyName = "healthColor", name = "Health", description = "Health color", hidden = true)
 	default Color healthColor()
 	{
 		return new Color(0, 146, 54, 230);
 	}
 
 	@Alpha
-	@ConfigItem(
-		keyName = "backgroundColor",
-		name = "Missing health color",
-		description = "Missing health",
-		position = 4,
-		section = barSection
-	)
+	@ConfigItem(keyName = "lowHealthColor", name = "Low health", description = "Gradient color near 0 HP", hidden = true)
+	default Color lowHealthColor()
+	{
+		return new Color(220, 30, 30);
+	}
+
+	@Alpha
+	@ConfigItem(keyName = "backgroundColor", name = "Missing health", description = "Missing health color",
+		hidden = true)
 	default Color backgroundColor()
 	{
 		return new Color(102, 15, 16, 230);
 	}
 
 	@Alpha
-	@ConfigItem(
-		keyName = "borderColor",
-		name = "Border color",
-		description = "Border around the bar",
-		position = 5,
-		section = barSection
-	)
+	@ConfigItem(keyName = "borderColor", name = "Border", description = "Border color", hidden = true)
 	default Color borderColor()
 	{
 		return new Color(0, 0, 0, 230);
 	}
 
 	@Alpha
-	@ConfigItem(
-		keyName = "extraBarColor",
-		name = "Extra bar color",
-		description = "Colour of the second bar some bosses have under their HP, such as a charge bar",
-		position = 6,
-		section = barSection
-	)
+	@ConfigItem(keyName = "queuedDamageColor", name = "Queued damage", description = "Queued damage color",
+		hidden = true)
+	default Color queuedDamageColor()
+	{
+		return new Color(255, 176, 0);
+	}
+
+	@Alpha
+	@ConfigItem(keyName = "extraBarColor", name = "Second boss bar",
+		description = "Color of the second bar some bosses have", hidden = true)
 	default Color extraBarColor()
 	{
 		return new Color(230, 190, 30, 230);
 	}
 
 	@Range(min = BarRenderer.MIN_EXTRA_BAR_PERCENT, max = BarRenderer.MAX_EXTRA_BAR_PERCENT)
-	@Units(Units.PERCENT)
-	@ConfigItem(
-		keyName = "extraBarHeight",
-		name = "Extra bar height",
-		description = "How much of the bar's height the extra bar (such as a charge bar) takes",
-		position = 7,
-		section = barSection
-	)
+	@ConfigItem(keyName = "extraBarHeight", name = "Second boss bar height",
+		description = "Share of the bar", hidden = true)
 	default int extraBarHeight()
 	{
 		return 30;
 	}
 
-	// Text
-
-	@ConfigItem(
-		keyName = "markerPosition",
-		name = "Engaged marker",
-		description = "Where to put the * shown on opponents you've already hit",
-		position = 0,
-		section = textSection
-	)
+	@ConfigItem(keyName = "markerPosition", name = "Hit marker", description = "Where the * goes", hidden = true)
 	default TextPosition markerPosition()
 	{
 		return TextPosition.HIDDEN;
 	}
 
-	@ConfigItem(
-		keyName = "namePosition",
-		name = "Name",
-		description = "Where to put the opponent's name",
-		position = 1,
-		section = textSection
-	)
+	@ConfigItem(keyName = "namePosition", name = "Name", description = "Where the name goes", hidden = true)
 	default TextPosition namePosition()
 	{
 		return TextPosition.INSIDE_LEFT;
 	}
 
-	@ConfigItem(
-		keyName = "levelPosition",
-		name = "Combat level",
-		description = "Where to put the opponent's combat level",
-		position = 2,
-		section = textSection
-	)
+	@ConfigItem(keyName = "levelPosition", name = "Level", description = "Where the level goes", hidden = true)
 	default TextPosition levelPosition()
 	{
 		return TextPosition.HIDDEN;
 	}
 
-	@ConfigItem(
-		keyName = "hpPosition",
-		name = "HP",
-		description = "Where to put the hitpoints text",
-		position = 3,
-		section = textSection
-	)
+	@ConfigItem(keyName = "hpPosition", name = "HP", description = "Where the HP goes", hidden = true)
 	default TextPosition hpPosition()
 	{
 		return TextPosition.INSIDE_RIGHT;
 	}
 
-	@ConfigItem(
-		keyName = "hpDisplay",
-		name = "HP format",
-		description = "Show hitpoints as a number, a percentage, or both. Shows a percentage when hitpoints are unknown.",
-		position = 4,
-		section = textSection
-	)
+	@ConfigItem(keyName = "hpDisplay", name = "HP format", description = "Flat, percentage or both", hidden = true)
 	default HpDisplay hpDisplay()
 	{
 		return HpDisplay.BOTH;
 	}
 
+	@ConfigItem(keyName = "font", name = "Font", description = "Text font", hidden = true)
+	default BarFont font()
+	{
+		return BarFont.RUNESCAPE_SMALL;
+	}
+
+	@ConfigItem(keyName = "customFont", name = "Custom font", description = "Installed font name", hidden = true)
+	default String customFont()
+	{
+		return "";
+	}
+
 	@Range(min = BarTextPainter.MIN_TEXT_SIZE, max = BarTextPainter.MAX_TEXT_SIZE)
-	@ConfigItem(
-		keyName = "nameTextSize",
-		name = "Name size",
-		description = "Text size of the name, combat level and engaged marker. 16 is the game's normal small text.",
-		position = 5,
-		section = textSection
-	)
+	@ConfigItem(keyName = "nameTextSize", name = "Name size", description = "Name text size", hidden = true)
 	default int nameTextSize()
 	{
 		return 16;
 	}
 
 	@Range(min = BarTextPainter.MIN_TEXT_SIZE, max = BarTextPainter.MAX_TEXT_SIZE)
-	@ConfigItem(
-		keyName = "hpTextSize",
-		name = "HP size",
-		description = "Text size of the hitpoints. 16 is the game's normal small text.",
-		position = 6,
-		section = textSection
-	)
+	@ConfigItem(keyName = "hpTextSize", name = "HP size", description = "HP text size", hidden = true)
 	default int hpTextSize()
 	{
 		return 16;
 	}
 
-	@ConfigItem(
-		keyName = "textColor",
-		name = "Text color",
-		description = "Color of the text on the bar",
-		position = 7,
-		section = textSection
-	)
+	@ConfigItem(keyName = "textColor", name = "Text", description = "Text color", hidden = true)
 	default Color textColor()
 	{
 		return Color.WHITE;
 	}
 
-	@ConfigItem(
-		keyName = "textShadow",
-		name = "Text shadow",
-		description = "Draw a shadow behind text so it stays readable",
-		position = 8,
-		section = textSection
-	)
+	@ConfigItem(keyName = "textShadow", name = "Text shadow", description = "Shadow behind text", hidden = true)
 	default boolean textShadow()
 	{
 		return true;
 	}
 
-	// Breakpoints
-
 	@Range(max = 10)
-	@Units(Units.PIXELS)
-	@ConfigItem(
-		keyName = "breakpointGap",
-		name = "Gap size",
-		description = "Width of the gap at each breakpoint. 0 turns breakpoints off.",
-		position = 0,
-		section = breakpointsSection
-	)
+	@ConfigItem(keyName = "breakpointGap", name = "Breakpoint gap", description = "Gap at breakpoints", hidden = true)
 	default int breakpointGap()
 	{
 		return 2;
 	}
 
-	@ConfigItem(
-		keyName = BREAKPOINTS_KEY,
-		name = "Breakpoints",
-		description = "One opponent per line: name, a colon, then percentages. Example:<br>Alchemical Hydra: 75, 50, 25"
-			+ "<br>Bars in custom groups can set their own.",
-		position = 1,
-		section = breakpointsSection
-	)
-	default String breakpoints()
+	// Remembered state (hidden)
+
+	@ConfigItem(keyName = "dragHintSeen", name = "Drag hint seen", description = "The user has moved a frame",
+		hidden = true)
+	default boolean dragHintSeen()
 	{
-		return "";
+		return false;
 	}
 }

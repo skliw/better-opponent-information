@@ -22,6 +22,8 @@ class GroupMember
 	private double heightWeight = 1;
 	/** Where a bar narrower than the frame sits; null uses the group's alignment. */
 	private BarAlignment anchor;
+	/** Give this member a bar as soon as it is nearby, without fighting it. Only for name members. */
+	private boolean showNearby;
 	private BarOverrides overrides = new BarOverrides();
 
 	/**

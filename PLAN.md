@@ -1,6 +1,6 @@
-# Better Opponent Information: v1 product plan
+# Better Opponent Information: product plan
 
-Status: **Version 1: Beta** (1.0.0-beta). All of v1 is built; in-game testing is ongoing.
+Status: **Version 1.0.0**, submitted to the Plugin Hub.
 - **Stage 1 (built, tested in-game):** default group, Old School bar, text options, breakpoints (one global
   list for now), boss bar replacement, drag and settings resizing, Preview.
 - **Stage 2 (built, awaiting in-game test):** custom HP groups, per-bar overrides (breakpoints move here), sidebar panel, bar alignment,
@@ -14,6 +14,7 @@ Build notes:
 - The global breakpoints list stays: it applies to the default group, and to custom-group bars without their own.
 - The extra boss bar is drawn in the bottom part of the boss bar's height, so frames don't change size. Its share
   of the height is a setting (**Extra bar height**, 10% to 60%, default 30%), also overridable per group or bar.
+  Inside text is centred on the whole bar, extra bar included, so it doesn't move when an extra bar shows.
 - Temporary: boss bar values are logged at debug level whenever they change, to learn what the threshold and split
   HP values hold. Remove once understood.
 
@@ -62,7 +63,6 @@ Each group has:
 - An opponent matched by a group shows there instead of the default group. When several groups match, the most
   specific match wins (exact name, then name contains, then any boss / any other NPC), and the higher group wins
   between equal matches.
-- A **Boss + minions** button adds two ready-made groups: "Bosses" (Any boss) and "Minions" (Any other NPC).
 - "Boss" means the one NPC on the game's boss bar, so for example Olm's hands count as other NPCs unless named.
 - **Sort by** for members with the same name, for example the four crystals.
 - **Max bars** shown at once.
@@ -182,10 +182,152 @@ members. So v1 has two places for settings:
   edit their members, and edit each bar's overrides. Saved in RuneLite's config as JSON, so it syncs like other
   settings.
 
+## v1.1 plan
+
+Agreed after the first round of in-game testing. Built in this order:
+
+| Stage | Contents | Status |
+|-------|----------|--------|
+| 1 | Font setting, PvP (parity with Opponent Information), in-game check of AoE weapons | Font and AoE tested in-game; PvP built but untested |
+| 2 | Queued damage (with bonus-XP table and learning), Show while nearby | Built, awaiting in-game test |
+| 3 | Bar shapes and colour modes, themes, vertical layout | Built, awaiting in-game test |
+| 4 | Party queued damage | Built, awaiting in-game test |
+| 5 | Settings and UX polish (see UX-REVIEW.md), settings export / import / JSON editing | Built, awaiting in-game test |
+
+### 10. Font
+- **Font:** RuneScape Small (default), RuneScape, RuneScape Bold, or **Custom**: the name of any font installed on
+  the PC. If the custom font isn't installed, RuneScape Small is used.
+- Groups and single bars can override it, like text sizes.
+
+### 11. Players and PvP
+Goal: at least what Opponent Information offers, in single and multi mode.
+- A player becomes an opponent the same way an NPC does: you attack or hit them, or (multi mode, **Track**
+  allowing) they attack you.
+- Players are only tracked where they can be attacked (the game offers "Attack" on players: Wilderness, PvP
+  worlds, LMS, and so on), so following or trading someone never makes a bar.
+- HP comes from the health bar over their head, shown as a percentage, since a player's max HP isn't known.
+- **Look up player HP** (off by default): looks up the opponent's Hitpoints level on the hiscores through
+  RuneLite's own hiscore client, so their HP shows as numbers. Only the player you're fighting is looked up.
+- **Show players** (on by default) turns player bars off for people who only want NPCs.
+- Custom groups get an **Any player** member type. "Any other NPC" never takes players.
+- Hub rules: no opponent's opponent, no target scouting, no summaries of groups of players. Bars only ever show
+  players you are fighting.
+
+### 12. AoE and multi-hit weapons
+Chinchompas, barrage, Venator bow bounces and Dinh's bulwark spec put your hitsplat on every target they hit, so
+every one of them is tracked. With **Multi Combat Health Bars** on, each gets a bar; with it off, you see your
+current target. Needs an in-game check; no changes planned.
+
+### 13. Queued damage
+Shows the damage your attack is about to do before the hitsplat lands, as a differently coloured part at the end
+of the health fill.
+- Worked out from your Hitpoints XP drop, which arrives as you attack: 1.33 XP per point of damage.
+- Only for single-target attacks. AoE gives one XP drop for all targets, which can't be split.
+- **Bonus XP:** some NPCs give extra XP, which would make the prediction too high.
+  - A hardcoded table of NPCs with bonus XP and their multiplier makes the first hit right.
+  - The plugin also learns each NPC's multiplier by comparing predictions with the hits that land. It only learns
+    from clean cases (one target, one hit, big enough not to be thrown off by rounding), and saves what it learns,
+    so it isn't redone each fight. A learned value beats the table, which also covers game modes with other XP
+    rates (Leagues, Deadman).
+- Settings: on/off, and the queued damage colour (global, per group, per bar).
+- Build notes:
+  - The bonus-XP table (`xp_multipliers.json`) ships empty for now, so until it is filled in, NPCs with bonus XP
+    are slightly over-predicted on the first clean hit, then learned. Filling it needs a reliable data source.
+  - Hitpoints XP comes in whole numbers, so a prediction can be 1 off.
+  - Chinchompas, the Venator bow and the Dinh's bulwark special are skipped in multi-combat. Ancient burst and
+    barrage aren't detected yet: their combined damage shows on the target until the hits land, then clears.
+  - Leftover queued damage clears the tick after the last hitsplat, or after 10 ticks if nothing lands.
+
+### 14. Show while nearby
+A per-member option in custom groups. Members with it get a bar as soon as they are nearby, at full HP, and update
+whenever anyone damages them. The game only sends health for NPCs someone has damaged, so an untouched NPC shows
+as full. Example: the Archive Guardian's inert guardians. (Whether those share HP with the Archive Guardian is
+still to be checked in-game.)
+
+### 15. Bar shapes, colours and themes
+Shape and colour are separate settings, so any shape works with any colour mode.
+- **Shape:** Old School (current), Modern (rounded corners, soft shine), Slim (thin bar, text above or below),
+  Segmented (the bar split into blocks, pairs with breakpoints).
+- **Colour mode:** Solid (current), Gradient (green to yellow to red as HP drops).
+- **Themes:** presets that set shape, colours, border and text shadow in one click.
+  - Classic (the game's look), Dark (muted on near-black), Light (pale bar, dark text, no shadow), Blood (deep
+    red gradient), Retro (Slim, bright colours, white 2px border), Ornate fantasy, and Sci-fi (violet to pink
+    gradient, segmented).
+  - The raid themes (CoX, ToB, ToA, Inferno, Colosseum) and Pixel retro were dropped after testing; Retro
+    replaces Pixel retro. The themes still need more work: Classic is the only one liked so far.
+- **Vertical layout:** a group setting. Bars stand upright side by side and fill from the bottom; works with any
+  shape. Built last in this stage, since it changes frame layout and text placement.
+- Build notes:
+  - Applying a theme (a swatch in the sidebar) writes its values into the settings; they can be changed after.
+  - Themes set: shape, colour mode, health, low health, missing health, border colour and width, queued damage,
+    extra bar and text colour.
+  - A vertical group is the horizontal layout turned a quarter left. Bars fill from the bottom; text reads
+    upwards along the bar; "Above" text sits to the left of a bar and "Below" text to its right. Width is the
+    bars' length and Normal bar height their thickness; New bars "Below / right" adds bars to the right. Align and
+    Anchor work too: Left means the bottom.
+  - The Boss + minions preset was removed (not useful in testing).
+
+### 16. Party queued damage
+Party members running the plugin share their own predicted hits, and everyone's bars show the total.
+- Each predicted hit is tagged with the NPC's index, not its ID, so several NPCs with the same ID (crystals,
+  identical minions) stay separate. The index is the same for everyone in the same world or instance.
+- Only party members on the same world count.
+- Builds on queued damage.
+- **Colours:** your queued damage uses the queued damage colour. Party members get their own colour each (from a
+  palette picked to stand out from the usual bar colours, kept for the session), or one shared **Party color**.
+  RuneLite's Party plugin colours aren't used: reading them would lean on that plugin's internals.
+- On the bar, your queued damage sits next to the missing health and party members' before it; together they
+  never go past the health that's left.
+- Settings: **Party queued damage** is a checkbox in each group's settings (and the Default group card).
+  **Party damage** is a colour in the Colours section at every level: left at Default, each member gets their own
+  colour; set, it's one colour for everyone. Queued damage is always shared with the party while in one; each
+  group decides what it shows. Old "Party colors" settings are migrated (One color keeps its colour; Per member
+  clears it).
+
+### 17. Settings and UX polish
+From [UX-REVIEW.md](UX-REVIEW.md); every finding there is built.
+- **One home for visual settings:** the sidebar has a "Defaults for all bars" card, the Default group card, then
+  custom groups. RuneLite's settings panel keeps behaviour only: two text notes at the top (where the sidebar is, and
+  "works best with" Party on, Opponent Information off, the game's boss health bar on), then Preview and Preview
+  while sidebar is open. Players (PvP) settings are in the Default group card. The notes are settings of type void, which RuneLite draws as a label only. The visual config keys are unchanged but hidden there.
+- **Migration:** the old "Hide after" (ticks) becomes "Keep bars after combat for" (seconds), rounded, 1 to 60.
+- **Per-group settings:** every group (and the Default group) has Keep bars for (seconds), Queued damage and Party
+  queued damage. Opponents are kept for the longest time of any group; each group drops its own older bars,
+  which don't fall back to the Default group. "Several bars" is now "Multi Opponent Information".
+- **Style editor:** collapsible Style / Colours / Text / Breakpoints sections with "(n changed)" counts. Default
+  choices show the inherited value, for example "Default (Inside left)". Changed rows are marked, with a reset per
+  row and Reset all. Themes are clickable swatches.
+- **Text position picker:** pick Name, HP, Lvl or *, then click one of nine spots on a drawn bar; Hide and Default
+  buttons.
+- **Preview:** a toggle in the sidebar header, and on automatically while the sidebar is open (setting). Frames
+  are outlined and named, with a "Hold Alt to move or resize" hint until the first move or resize.
+- **Plain labels:** "Show bars for", "New bars: Below / Above", "Normal bar height", "Hit marker (*)", "Show
+  before fighting".
+- **Safety nets:** member names suggest opponents seen recently, a tick shows members that matched in the last few
+  minutes, removing a member with custom settings asks first, a one-time chat tip if Opponent Information is on,
+  Duplicate group, and one-line summaries on collapsed cards.
+- **Breakpoints:** the named list lives in the Default group card; bars and groups can still set their own.
+
+- **Later polish (round 2):** "Extra bar" is called "Second boss bar" in the sidebar. Text shadow is a Text setting
+  and breakpoint gap a Breakpoints setting, at every level; the global gap sits next to the breakpoints list in
+  the Default group card. Dropdown and text rows put the label above a full-width control, and long labels or
+  choices stack, so nothing is cut off. Colour swatches are drawn by hand so they always show the colour in use;
+  unticking closes an open colour picker.
+  The Defaults for all bars card has no "Default" choice in its dropdowns (there's no level above it); picking the
+  factory value counts as unchanged.
+
+### 18. Export, import and JSON editing
+- **Export** copies every shared setting that isn't at its default, and all groups, to the clipboard as JSON.
+- **Import** reads that JSON from the clipboard and, after a confirm, replaces the current setup. Settings left out
+  go back to their defaults.
+- **Edit JSON** opens the same JSON in a text box; Apply checks it and lists every problem without changing
+  anything if it's wrong.
+- Colours are written as "#AARRGGBB" (or "#RRGGBB") so they can be edited by hand.
+- Not shared: Preview, frame positions on screen, learned XP bonuses, and "seen" hints.
+- Clipboard only, so no file access is needed.
+
 ## Out of scope for v1 (maybe later)
-- Players and PvP: player health bars, hiscore HP lookup
 - Animations: smooth drain, damage trail, hit flash, fade in and out
-- Extra styles (Modern and so on)
 - DPS, fight timer, time-to-kill
 - Sharing HP with friends or clan
 - Bars drawn above opponents in the game world

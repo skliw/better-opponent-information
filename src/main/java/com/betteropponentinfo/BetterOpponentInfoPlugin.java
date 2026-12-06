@@ -4,6 +4,7 @@ import com.google.inject.Provides;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -17,6 +18,7 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
+import net.runelite.api.NPC;
 import net.runelite.api.GameState;
 import net.runelite.api.ScriptID;
 import net.runelite.api.events.AnimationChanged;
@@ -27,6 +29,9 @@ import net.runelite.api.events.GameTick;
 import net.runelite.api.events.HitsplatApplied;
 import net.runelite.api.events.InteractingChanged;
 import net.runelite.api.events.NpcDespawned;
+import net.runelite.api.events.NpcSpawned;
+import net.runelite.api.events.PlayerDespawned;
+import net.runelite.api.events.StatChanged;
 import net.runelite.api.events.ScriptPostFired;
 import net.runelite.api.events.ScriptPreFired;
 import net.runelite.api.events.VarbitChanged;
@@ -35,7 +40,9 @@ import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
+import net.runelite.client.party.WSClient;
 import net.runelite.client.plugins.Plugin;
+import net.runelite.client.plugins.PluginManager;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
@@ -45,8 +52,8 @@ import net.runelite.client.ui.overlay.OverlayManager;
 @Slf4j
 @PluginDescriptor(
 	name = "Better Opponent Information",
-	description = "Customizable health bars for the NPCs and bosses you're fighting",
-	tags = {"combat", "health", "hitpoints", "hp", "bar", "opponent", "boss", "npc", "pvm", "overlay", "multi", "group"}
+	description = "Customizable health bars for the NPCs, bosses and players you're fighting",
+	tags = {"combat", "health", "hitpoints", "hp", "bar", "opponent", "boss", "npc", "pvm", "overlay", "multi", "group", "pvp"}
 )
 public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Listener
 {
@@ -81,10 +88,28 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 	private BarDataBuilder barDataBuilder;
 
 	@Inject
+	private QueuedDamageTracker queuedDamage;
+
+	@Inject
+	private XpMultipliers xpMultipliers;
+
+	@Inject
+	private PartyQueuedDamage partyQueuedDamage;
+
+	@Inject
+	private WSClient wsClient;
+
+	@Inject
 	private GroupStore groupStore;
 
 	@Inject
-	private OldSchoolBarRenderer renderer;
+	private PluginManager pluginManager;
+
+	@Inject
+	private SettingsTransfer settingsTransfer;
+
+	@Inject
+	private ShapedBarRenderer renderer;
 
 	private DefaultGroupOverlay defaultGroupOverlay;
 	private final Map<String, CustomGroupOverlay> customOverlays = new ConcurrentHashMap<>();
@@ -112,20 +137,35 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 	// Name of the opponent being fought, or last fought, for the panel's "Add current opponent" button
 	private volatile String lastOpponentName;
 
+	private static final int RECENT_OPPONENTS = 30;
+	private static final long RECENT_MATCH_MILLIS = 5 * 60 * 1000;
+	// Recently seen opponent names, newest first; replaced (not changed) so the panel can read it from Swing
+	private volatile List<String> recentOpponents = Collections.emptyList();
+	// Group member ("groupId:index") to when it last matched an opponent
+	private final Map<String, Long> memberMatches = new ConcurrentHashMap<>();
+	private volatile boolean panelOpen;
+	private boolean tippedOpponentInfo;
+	// Bars built on the last client tick, for recording names and matches once per game tick
+	private List<BarData> lastBuiltBars = Collections.emptyList();
+
 	@Override
 	protected void startUp()
 	{
+		migrateSettings();
 		appearance = BarAppearance.from(config);
 		loadBreakpoints();
 
+		xpMultipliers.load();
+		wsClient.registerMessage(QueuedHitUpdate.class);
 		groupStore.load();
 		groupStore.addListener(this);
 
 		defaultGroupOverlay = new DefaultGroupOverlay(this, config, configManager, overlayManager, renderer);
 		overlayManager.add(defaultGroupOverlay);
 		syncCustomOverlays();
+		clientThread.invoke(this::rescanNearby);
 
-		panel = new GroupsPanel(groupStore, colorPickerManager, () -> lastOpponentName);
+		panel = new GroupsPanel(this, groupStore, colorPickerManager, configManager, config, settingsTransfer);
 		navigationButton = NavigationButton.builder()
 			.tooltip("Better Opponent Information")
 			.icon(createIcon())
@@ -136,11 +176,14 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 
 		warnedGameSetting = false;
 		clientThread.invoke(this::warnIfGameSettingOff);
+		tippedOpponentInfo = false;
+		clientThread.invoke(this::tipIfOpponentInfoOn);
 	}
 
 	@Override
 	protected void shutDown()
 	{
+		wsClient.unregisterMessage(QueuedHitUpdate.class);
 		groupStore.removeListener(this);
 		clientToolbar.removeNavigation(navigationButton);
 		navigationButton = null;
@@ -164,6 +207,8 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 		{
 			tracker.clear();
 			bossBar.restore();
+			queuedDamage.reset();
+			partyQueuedDamage.clear();
 		});
 	}
 
@@ -175,7 +220,50 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 
 	boolean isPreview()
 	{
-		return config.preview();
+		return config.preview() || (panelOpen && config.autoPreview());
+	}
+
+	void setPanelOpen(boolean open)
+	{
+		panelOpen = open;
+	}
+
+	/**
+	 * The user has moved or resized a frame, so the "hold Alt" hint is no longer needed.
+	 */
+	void markDragHintSeen()
+	{
+		if (!config.dragHintSeen())
+		{
+			configManager.setConfiguration(BetterOpponentInfoConfig.GROUP, "dragHintSeen", true);
+		}
+	}
+
+	boolean isDragHintSeen()
+	{
+		return config.dragHintSeen();
+	}
+
+	String getLastOpponentName()
+	{
+		return lastOpponentName;
+	}
+
+	/**
+	 * @return names of opponents seen recently, newest first, for member name suggestions
+	 */
+	List<String> getRecentOpponents()
+	{
+		return recentOpponents;
+	}
+
+	/**
+	 * @return true if this group member matched an opponent in the last few minutes
+	 */
+	boolean wasMatchedRecently(String groupId, int memberIndex)
+	{
+		Long when = memberMatches.get(groupId + ':' + memberIndex);
+		return when != null && System.currentTimeMillis() - when < RECENT_MATCH_MILLIS;
 	}
 
 	@Subscribe
@@ -198,6 +286,10 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 		{
 			loadBreakpoints();
 		}
+		if (panel != null)
+		{
+			panel.settingChanged(event.getKey());
+		}
 	}
 
 	@Override
@@ -206,6 +298,7 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 		if (change == GroupStore.Change.STRUCTURE)
 		{
 			syncCustomOverlays();
+			clientThread.invoke(this::rescanNearby);
 		}
 	}
 
@@ -246,8 +339,13 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 			case HOPPING:
 			case LOGIN_SCREEN:
 				tracker.clear();
+				queuedDamage.reset();
+				partyQueuedDamage.clear();
 				defaultGroupBars = Collections.emptyList();
 				customGroupBars = Collections.emptyMap();
+				break;
+			case LOGGED_IN:
+				tipIfOpponentInfoOn();
 				break;
 			default:
 				break;
@@ -272,18 +370,126 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 	public void onHitsplatApplied(HitsplatApplied event)
 	{
 		tracker.onHitsplat(event.getActor(), event.getHitsplat().isMine());
+		queuedDamage.onHitsplat(event.getActor(), event.getHitsplat().isMine(), event.getHitsplat().getAmount());
 	}
 
 	@Subscribe
 	public void onGameTick(GameTick event)
 	{
-		tracker.onGameTick(config.hideAfter());
+		// Keep opponents for the longest "keep bars" time of any group; each group drops its own older bars
+		int keepSeconds = config.keepBarsSeconds();
+		for (HpGroup group : groupStore.getGroups())
+		{
+			keepSeconds = Math.max(keepSeconds, group.getKeepBarsSeconds());
+		}
+		tracker.onGameTick(GroupAssigner.secondsToTicks(keepSeconds));
+		queuedDamage.onGameTick();
+		partyQueuedDamage.onGameTick();
+		recordRecent();
+	}
+
+	/**
+	 * Remember opponent names for member name suggestions, and which group members matched, for the panel.
+	 */
+	private void recordRecent()
+	{
+		List<String> updated = null;
+		for (BarData bar : lastBuiltBars)
+		{
+			String name = bar.getName();
+			if (name == null || name.isEmpty())
+			{
+				continue;
+			}
+			List<String> current = updated != null ? updated : recentOpponents;
+			if (!current.isEmpty() && current.get(0).equals(name) || updated == null && current.contains(name) && lastBuiltBars.size() > 1)
+			{
+				// Already known; with several bars, don't reshuffle the list every tick
+				continue;
+			}
+			if (updated == null)
+			{
+				updated = new ArrayList<>(recentOpponents);
+			}
+			updated.remove(name);
+			updated.add(0, name);
+			while (updated.size() > RECENT_OPPONENTS)
+			{
+				updated.remove(updated.size() - 1);
+			}
+		}
+		if (updated != null)
+		{
+			recentOpponents = Collections.unmodifiableList(updated);
+		}
+
+		long now = System.currentTimeMillis();
+		for (HpGroup group : groupStore.getGroups())
+		{
+			for (PlacedBar placed : getCustomGroupBars(group.getId()))
+			{
+				int index = group.getMembers().indexOf(placed.getMember());
+				if (index >= 0)
+				{
+					memberMatches.put(group.getId() + ':' + index, now);
+				}
+			}
+		}
+	}
+
+	@Subscribe
+	public void onNpcSpawned(NpcSpawned event)
+	{
+		NPC npc = event.getNpc();
+		if (GroupAssigner.showsNearby(groupStore.getGroups(), BarDataBuilder.displayName(npc)))
+		{
+			tracker.setNearby(npc, true);
+		}
+	}
+
+	/**
+	 * Re-check which nearby NPCs groups want shown while nearby, after groups change. Runs once per change, not per
+	 * tick.
+	 */
+	private void rescanNearby()
+	{
+		if (client.getTopLevelWorldView() == null)
+		{
+			return;
+		}
+		List<HpGroup> groups = groupStore.getGroups();
+		for (NPC npc : client.getTopLevelWorldView().npcs())
+		{
+			tracker.setNearby(npc, GroupAssigner.showsNearby(groups, BarDataBuilder.displayName(npc)));
+		}
 	}
 
 	@Subscribe
 	public void onNpcDespawned(NpcDespawned event)
 	{
 		tracker.onDespawn(event.getNpc());
+		queuedDamage.onDespawn(event.getNpc());
+		partyQueuedDamage.onDespawn(event.getNpc());
+	}
+
+	@Subscribe
+	public void onPlayerDespawned(PlayerDespawned event)
+	{
+		tracker.onDespawn(event.getPlayer());
+		queuedDamage.onDespawn(event.getPlayer());
+	}
+
+	@Subscribe
+	public void onQueuedHitUpdate(QueuedHitUpdate update)
+	{
+		// Party messages can arrive off the client thread
+		clientThread.invokeLater(() -> partyQueuedDamage.onUpdate(update));
+	}
+
+	@Subscribe
+	public void onStatChanged(StatChanged event)
+	{
+		queuedDamage.onStatChanged(event.getSkill(), event.getXp());
 	}
 
 	@Subscribe
@@ -291,10 +497,14 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 	{
 		tracker.onClientTick();
 		List<BarData> bars = barDataBuilder.buildAll();
+		lastBuiltBars = bars;
 		bars.stream().min(GroupAssigner.SINGLE_BAR_ORDER).map(BarData::getName)
 			.filter(name -> !name.isEmpty()).ifPresent(name -> lastOpponentName = name);
-		GroupAssigner.Result result = GroupAssigner.assign(bars, groupStore.getGroups());
+		int tick = tracker.getTickCount();
+		GroupAssigner.Result result = GroupAssigner.assign(bars, groupStore.getGroups(), tick);
 		customGroupBars = result.byGroup;
+		int keepSeconds = config.keepBarsSeconds();
+		result.unassigned.removeIf(bar -> !GroupAssigner.isRecent(bar, keepSeconds, tick));
 		defaultGroupBars = GroupAssigner.selectDefault(result.unassigned,
 			config.multiCombat(), config.trackMode(), config.sortMode(), config.maxBars());
 	}
@@ -356,6 +566,74 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 				+ " The plugin hides the game's bar and shows its own.", null);
 	}
 
+	/**
+	 * Opponent Information draws its own overlay, so tell the player once per session that both are on.
+	 */
+	private void tipIfOpponentInfoOn()
+	{
+		if (tippedOpponentInfo || client.getGameState() != GameState.LOGGED_IN)
+		{
+			return;
+		}
+		for (Plugin plugin : pluginManager.getPlugins())
+		{
+			if ("OpponentInfoPlugin".equals(plugin.getClass().getSimpleName()) && pluginManager.isPluginEnabled(plugin))
+			{
+				tippedOpponentInfo = true;
+				client.addChatMessage(ChatMessageType.GAMEMESSAGE, "",
+					"Better Opponent Information: Opponent Information is also on, so you may see two health bars."
+						+ " Turn it off in the plugin list if you only want ours.", null);
+				return;
+			}
+		}
+	}
+
+	/**
+	 * Settings from older versions: "Hide after" was in ticks, "Keep bars" is in seconds.
+	 */
+	private void migrateSettings()
+	{
+		migratePartyColors();
+		String ticks = configManager.getConfiguration(BetterOpponentInfoConfig.GROUP, BetterOpponentInfoConfig.OLD_HIDE_AFTER_KEY);
+		if (ticks == null)
+		{
+			return;
+		}
+		Integer seconds = GlobalSettings.secondsFromTicks(ticks);
+		if (seconds != null)
+		{
+			configManager.setConfiguration(BetterOpponentInfoConfig.GROUP, BetterOpponentInfoConfig.KEEP_BARS_KEY, seconds);
+		}
+		configManager.unsetConfiguration(BetterOpponentInfoConfig.GROUP, BetterOpponentInfoConfig.OLD_HIDE_AFTER_KEY);
+	}
+
+	/**
+	 * Settings from older versions: party colours had a mode (Per member / One color) plus a colour. Now a party colour
+	 * that is set means one colour, and none means a colour per member.
+	 */
+	private void migratePartyColors()
+	{
+		String mode = configManager.getConfiguration(BetterOpponentInfoConfig.GROUP, BetterOpponentInfoConfig.OLD_PARTY_COLORS_KEY);
+		if (mode == null)
+		{
+			return;
+		}
+		String color = configManager.getConfiguration(BetterOpponentInfoConfig.GROUP, "partyColor");
+		if ("ONE_COLOR".equals(mode))
+		{
+			if (color == null)
+			{
+				// The old default colour
+				configManager.setConfiguration(BetterOpponentInfoConfig.GROUP, "partyColor", PartyColors.PALETTE[0]);
+			}
+		}
+		else if (color != null)
+		{
+			configManager.unsetConfiguration(BetterOpponentInfoConfig.GROUP, "partyColor");
+		}
+		configManager.unsetConfiguration(BetterOpponentInfoConfig.GROUP, BetterOpponentInfoConfig.OLD_PARTY_COLORS_KEY);
+	}
+
 	// Appearance
 
 	/**
@@ -373,7 +651,10 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 			appearanceBase = base;
 		}
 
-		BarAppearance groupAppearance = appearanceCache.computeIfAbsent(group, g -> base.with(group.getDefaults()));
+		BarAppearance groupAppearance = appearanceCache.computeIfAbsent(group, g -> base.with(group.getDefaults()).toBuilder()
+			.showQueued(group.isShowQueuedDamage())
+			.showParty(group.isShowPartyDamage())
+			.build());
 		if (member == null)
 		{
 			return groupAppearance;
@@ -401,7 +682,7 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 		{
 			return values;
 		}
-		if (config.preview() && PreviewBars.PREVIEW_BOSS.equals(name))
+		if (isPreview() && PreviewBars.PREVIEW_BOSS.equals(name))
 		{
 			// Sample breakpoints so the gap setting can be previewed
 			return PreviewBars.PREVIEW_BREAKPOINTS;

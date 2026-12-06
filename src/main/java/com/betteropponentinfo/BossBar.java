@@ -4,10 +4,8 @@
  */
 package com.betteropponentinfo;
 
-import java.util.Arrays;
 import javax.inject.Inject;
 import javax.inject.Singleton;
-import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.NPC;
 import net.runelite.api.NPCComposition;
@@ -20,7 +18,6 @@ import net.runelite.api.widgets.Widget;
  * Reads the game's boss health bar, and hides it so the plugin can draw its own.
  * Accessed only from the client thread.
  */
-@Slf4j
 @Singleton
 class BossBar
 {
@@ -33,7 +30,6 @@ class BossBar
 
 	private int cachedNameId = -1;
 	private String cachedName = "";
-	private int[] loggedValues;
 
 	@Inject
 	BossBar(Client client)
@@ -82,38 +78,6 @@ class BossBar
 	int getExtraMax()
 	{
 		return client.getVarbitValue(VarbitID.HPBAR_HUD_EXTRA_BASE);
-	}
-
-	/**
-	 * Temporary: logs the game's boss bar values whenever they change, so in-game testing can show what the extra
-	 * bar, threshold and split HP values hold. Remove once they are understood.
-	 */
-	void logValuesForTesting()
-	{
-		int[] values = {
-			getNpcId(),
-			getCurrentHp(),
-			getMaxHp(),
-			getExtraCurrent(),
-			getExtraMax(),
-			client.getVarpValue(VarPlayerID.HPBAR_HUD_SHOW_EXTRA_BAR),
-			client.getVarbitValue(VarbitID.HPBAR_HUD_LOWER_THRESHOLD),
-			client.getVarbitValue(VarbitID.HPBAR_HUD_UPPER_THRESHOLD),
-			client.getVarbitValue(VarbitID.HPBAR_HUD_HP_1),
-			client.getVarbitValue(VarbitID.HPBAR_HUD_HP_2),
-			client.getVarbitValue(VarbitID.HPBAR_HUD_BOSS),
-			isShowing() ? 1 : 0,
-			isExtraBarShowing() ? 1 : 0
-		};
-		if (Arrays.equals(values, loggedValues))
-		{
-			return;
-		}
-		loggedValues = values;
-		log.debug("Boss bar values: npc={} hp={}/{} extra={}/{} showExtraVarp={} lowerThreshold={} upperThreshold={}"
-				+ " hp1={} hp2={} bossFlag={} showing={} extraShowing={}",
-			values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7], values[8], values[9],
-			values[10], values[11], values[12]);
 	}
 
 	/**
@@ -188,7 +152,6 @@ class BossBar
 	 */
 	void update()
 	{
-		logValuesForTesting();
 		if (isShowing())
 		{
 			collapse();

@@ -7,8 +7,10 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum GrowDirection
 {
-	DOWN("Down"),
-	UP("Up");
+	/** Down, or right in a vertical layout. */
+	DOWN("Below / right"),
+	/** Up, or left in a vertical layout. */
+	UP("Above / left");
 
 	private final String name;
 

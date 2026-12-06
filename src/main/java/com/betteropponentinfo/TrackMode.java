@@ -7,7 +7,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum TrackMode
 {
-	HIT("Opponents I've hit"),
+	HIT("Opponents I hit"),
 	ATTACKING_ME("Opponents attacking me"),
 	BOTH("Both");
 

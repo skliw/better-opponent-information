@@ -59,7 +59,7 @@ final class GroupAssigner
 			for (Slot rule : rules)
 			{
 				GroupMember member = rule.group.getMembers().get(rule.memberIndex);
-				if (member.getMatch().matches(member.getName(), name, bar.isBoss()))
+				if (member.getMatch().matches(member.getName(), name, bar.isBoss(), bar.isPlayer()))
 				{
 					return rule;
 				}
@@ -100,7 +100,39 @@ final class GroupAssigner
 		return index;
 	}
 
+	/**
+	 * @return true if an enabled group has a "show while nearby" member that takes an NPC with this name
+	 */
+	static boolean showsNearby(List<HpGroup> groups, String npcName)
+	{
+		for (HpGroup group : groups)
+		{
+			if (!group.isEnabled())
+			{
+				continue;
+			}
+			for (GroupMember member : group.getMembers())
+			{
+				if (member.isShowNearby() && member.getMatch().isUsesText()
+					&& member.getMatch().matches(member.getName(), npcName, false, false))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 	static Result assign(List<BarData> bars, List<HpGroup> groups)
+	{
+		return assign(bars, groups, -1);
+	}
+
+	/**
+	 * @param tick the current game tick, to drop bars older than their group's "keep bars" time; -1 keeps all.
+	 * Unassigned bars aren't filtered here: the default group has its own time.
+	 */
+	static Result assign(List<BarData> bars, List<HpGroup> groups, int tick)
 	{
 		Result result = new Result();
 		Index index = index(groups);
@@ -111,6 +143,11 @@ final class GroupAssigner
 			if (slot == null)
 			{
 				result.unassigned.add(bar);
+				continue;
+			}
+			if (tick >= 0 && !isRecent(bar, slot.group.getKeepBarsSeconds(), tick))
+			{
+				// Stays out of the default group too: it belongs to this group, which has let it go
 				continue;
 			}
 			GroupMember member = slot.group.getMembers().get(slot.memberIndex);
@@ -135,6 +172,23 @@ final class GroupAssigner
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * @return game ticks in this many seconds, rounded up (a tick is 0.6 seconds)
+	 */
+	static int secondsToTicks(int seconds)
+	{
+		// Whole numbers only: seconds / 0.6 in floating point can land just above a whole number
+		return (5 * seconds + 2) / 3;
+	}
+
+	/**
+	 * @return true if the bar was fought within the keep time, or is shown while nearby
+	 */
+	static boolean isRecent(BarData bar, int keepSeconds, int tick)
+	{
+		return bar.isNearby() || tick - bar.getLastEngagedTick() <= secondsToTicks(keepSeconds);
 	}
 
 	/**

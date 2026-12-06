@@ -4,7 +4,7 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 
 /**
- * Draws one bar's body in a given style; text is drawn separately by {@link BarTextPainter}. New styles implement
+ * Draws one bar's body; text is drawn separately by {@link BarTextPainter}. New styles implement
  * this.
  */
 interface BarRenderer

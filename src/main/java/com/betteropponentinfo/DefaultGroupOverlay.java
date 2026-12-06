@@ -8,7 +8,7 @@ import net.runelite.client.config.ConfigManager;
 import net.runelite.client.ui.overlay.OverlayManager;
 
 /**
- * The default group's frame. Its settings live in the normal RuneLite config panel.
+ * The default group's frame. Its settings are stored in the plugin config and edited in the sidebar.
  */
 class DefaultGroupOverlay extends HpGroupOverlay
 {
@@ -24,6 +24,12 @@ class DefaultGroupOverlay extends HpGroupOverlay
 		super(OVERLAY_NAME, plugin, overlayManager, renderer);
 		this.config = config;
 		this.configManager = configManager;
+	}
+
+	@Override
+	String frameLabel()
+	{
+		return "Default group";
 	}
 
 	@Override
@@ -73,6 +79,12 @@ class DefaultGroupOverlay extends HpGroupOverlay
 	BarAlignment alignment()
 	{
 		return BarAlignment.CENTER;
+	}
+
+	@Override
+	BarLayout layout()
+	{
+		return config.layout();
 	}
 
 	@Override

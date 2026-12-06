@@ -3,11 +3,14 @@ package com.betteropponentinfo;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.FontMetrics;
 import java.awt.Insets;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -32,13 +35,16 @@ final class PanelComponents
 	}
 
 	/**
-	 * A label on the left and a control on the right.
+	 * Width a row can use in the narrowest card, for deciding whether a label and its control fit on one line.
+	 */
+	static final int ROW_WIDTH = 175;
+
+	/**
+	 * A label on the left and a control on the right, or the label above a full-width control when they wouldn't
+	 * fit side by side (a long label, or a dropdown whose choices are wider than the control).
 	 */
 	static JPanel row(String label, JComponent control, String tooltip)
 	{
-		JPanel row = new JPanel(new BorderLayout(4, 0));
-		row.setOpaque(false);
-		row.setBorder(BorderFactory.createEmptyBorder(1, 0, 1, 0));
 		JLabel text = new JLabel(label);
 		text.setFont(FontManager.getRunescapeSmallFont());
 		text.setForeground(Color.LIGHT_GRAY);
@@ -47,8 +53,66 @@ final class PanelComponents
 			text.setToolTipText(tooltip);
 			control.setToolTipText(tooltip);
 		}
+
+		FontMetrics metrics = text.getFontMetrics(text.getFont());
+		int controlWidth = control.getPreferredSize().width;
+		boolean stack = metrics.stringWidth(label) + 4 + controlWidth > ROW_WIDTH;
+		if (control instanceof JComboBox && widestChoice((JComboBox<?>) control) > controlWidth)
+		{
+			stack = true;
+		}
+
+		if (stack)
+		{
+			// Let the control take the full width
+			control.setPreferredSize(new Dimension(10, control.getPreferredSize().height));
+			JPanel row = new JPanel(new BorderLayout(0, 1));
+			row.setOpaque(false);
+			row.setBorder(BorderFactory.createEmptyBorder(1, 0, 3, 0));
+			row.add(text, BorderLayout.NORTH);
+			row.add(control, BorderLayout.CENTER);
+			return row;
+		}
+
+		JPanel row = new JPanel(new BorderLayout(4, 0));
+		row.setOpaque(false);
+		row.setBorder(BorderFactory.createEmptyBorder(1, 0, 1, 0));
 		row.add(text, BorderLayout.CENTER);
 		row.add(control, BorderLayout.EAST);
+		return row;
+	}
+
+	/**
+	 * @return roughly how wide a dropdown needs to be to show its longest choice
+	 */
+	private static int widestChoice(JComboBox<?> combo)
+	{
+		FontMetrics metrics = combo.getFontMetrics(combo.getFont());
+		int widest = 0;
+		for (int i = 0; i < combo.getItemCount(); i++)
+		{
+			Object item = combo.getItemAt(i);
+			widest = Math.max(widest, metrics.stringWidth(String.valueOf(item)));
+		}
+		// Room for the arrow button and padding
+		return widest + 30;
+	}
+
+	/**
+	 * A checkbox with its label as its own text, using the full width.
+	 */
+	static JPanel checkRow(String label, boolean value, Consumer<Boolean> onChange, String tooltip)
+	{
+		JCheckBox box = new JCheckBox(label);
+		box.setOpaque(false);
+		box.setSelected(value);
+		box.setFont(FontManager.getRunescapeSmallFont());
+		box.setForeground(Color.LIGHT_GRAY);
+		box.setToolTipText(tooltip);
+		box.addActionListener(e -> onChange.accept(box.isSelected()));
+		JPanel row = new JPanel(new BorderLayout());
+		row.setOpaque(false);
+		row.add(box, BorderLayout.CENTER);
 		return row;
 	}
 

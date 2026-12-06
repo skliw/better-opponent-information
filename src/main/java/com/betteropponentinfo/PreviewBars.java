@@ -40,6 +40,12 @@ final class PreviewBars
 			// The first sample shows an extra bar so its colour can be previewed
 			.extraCurrent(boss ? 3 : 0)
 			.extraMax(boss ? 5 : 0)
+			// Every other sample shows queued damage so its colour can be previewed
+			.queuedDamage(index % 2 == 0 ? stats[2] / 8 : 0)
+			// The first sample also shows a party member's queued damage
+			.partyQueued(index == 0
+				? java.util.Collections.singletonList(new BarData.QueuedPart(stats[2] / 10, 0))
+				: java.util.Collections.emptyList())
 			.build();
 	}
 }

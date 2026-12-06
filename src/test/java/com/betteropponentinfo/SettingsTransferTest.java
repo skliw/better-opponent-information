@@ -1,0 +1,155 @@
+package com.betteropponentinfo;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+import com.google.gson.Gson;
+import java.awt.Color;
+import org.junit.Test;
+
+public class SettingsTransferTest
+{
+	// parse() only needs Gson; config isn't touched until apply()
+	private final SettingsTransfer transfer = new SettingsTransfer(null, new GroupStore(null, new Gson()), new Gson());
+
+	private SettingsTransfer.Parsed parse(String json) throws SettingsTransfer.ImportException
+	{
+		return transfer.parse(json);
+	}
+
+	private String importError(String json)
+	{
+		try
+		{
+			transfer.parse(json);
+			fail("Expected the import to be refused");
+			return null;
+		}
+		catch (SettingsTransfer.ImportException e)
+		{
+			return e.getMessage();
+		}
+	}
+
+	@Test
+	public void colorsRoundTrip()
+	{
+		assertEquals("#E6009236", SettingsTransfer.hex(new Color(0, 146, 54, 230).getRGB()));
+		assertEquals(new Color(0, 146, 54, 230).getRGB(), SettingsTransfer.parseColor("#E6009236"));
+		assertEquals(new Color(0, 160, 80).getRGB(), SettingsTransfer.parseColor("00A050"));
+	}
+
+	@Test
+	public void readsSettingsAndGroups() throws Exception
+	{
+		SettingsTransfer.Parsed parsed = parse("{\"format\":\"better-opponent-information\",\"version\":1,"
+			+ "\"settings\":{\"shape\":\"modern\",\"healthColor\":\"#FF00FF00\",\"maxBars\":6,\"multiCombat\":true},"
+			+ "\"groups\":[{\"id\":\"a\",\"name\":\"Vasa\",\"defaults\":{\"healthColor\":\"#FFFF0000\"},"
+			+ "\"members\":[{\"name\":\"Vasa Nistirio\",\"overrides\":{\"textColor\":\"#FFFFFFFF\"}}]}]}");
+
+		assertEquals(BarShape.MODERN, parsed.settings.get("shape"));
+		assertEquals(Color.GREEN, parsed.settings.get("healthColor"));
+		assertEquals(6, parsed.settings.get("maxBars"));
+		assertEquals(true, parsed.settings.get("multiCombat"));
+
+		assertEquals(1, parsed.groups.size());
+		HpGroup group = parsed.groups.get(0);
+		assertEquals("Vasa", group.getName());
+		assertEquals(Integer.valueOf(Color.RED.getRGB()), group.getDefaults().getHealthColor());
+		assertEquals(Integer.valueOf(Color.WHITE.getRGB()), group.getMembers().get(0).getOverrides().getTextColor());
+		// Missing values are filled in
+		assertEquals(MemberMatch.NAME, group.getMembers().get(0).getMatch());
+	}
+
+	@Test
+	public void refusesOtherJson()
+	{
+		assertTrue(importError("").contains("nothing to import"));
+		assertTrue(importError("not json {").contains("isn't"));
+		assertTrue(importError("{\"settings\":{}}").contains("format"));
+		assertTrue(importError("{\"format\":\"better-opponent-information\",\"version\":99}").contains("newer"));
+	}
+
+	@Test
+	public void listsEveryProblem()
+	{
+		String message = importError("{\"format\":\"better-opponent-information\",\"settings\":{"
+			+ "\"shape\":\"ROUND\",\"maxBars\":\"lots\",\"bogus\":1,\"healthColor\":\"green\"}}");
+		assertTrue(message, message.contains("Nothing was changed"));
+		assertTrue(message, message.contains("OLD_SCHOOL"));
+		assertTrue(message, message.contains("whole number"));
+		assertTrue(message, message.contains("Unknown setting \"bogus\""));
+		assertTrue(message, message.contains("colour"));
+	}
+
+	@Test
+	public void duplicateGroupIdsGetNewOnes() throws Exception
+	{
+		SettingsTransfer.Parsed parsed = parse("{\"format\":\"better-opponent-information\","
+			+ "\"groups\":[{\"id\":\"x\",\"name\":\"A\"},{\"id\":\"x\",\"name\":\"B\"},{\"name\":\"C\"}]}");
+		assertEquals(3, parsed.groups.size());
+		assertEquals("x", parsed.groups.get(0).getId());
+		assertNotEquals("x", parsed.groups.get(1).getId());
+		assertFalse(parsed.groups.get(2).getId().isEmpty());
+	}
+
+	@Test
+	public void sharedKeysExist()
+	{
+		// Every global style key is shared, and per-PC state isn't
+		assertTrue(SettingsTransfer.keys().containsAll(GlobalSettings.keys()));
+		assertFalse(SettingsTransfer.keys().contains("preview"));
+		assertFalse(SettingsTransfer.keys().contains("dragHintSeen"));
+		assertFalse(SettingsTransfer.keys().contains(GroupStore.CONFIG_KEY));
+	}
+
+	@Test
+	public void hideAfterTicksBecomeSeconds()
+	{
+		assertEquals(Integer.valueOf(5), GlobalSettings.secondsFromTicks("8"));
+		assertEquals(Integer.valueOf(1), GlobalSettings.secondsFromTicks("0"));
+		assertEquals(Integer.valueOf(60), GlobalSettings.secondsFromTicks("500"));
+		assertNull(GlobalSettings.secondsFromTicks("abc"));
+	}
+
+	@Test
+	public void overridesCopyAndClear()
+	{
+		BarOverrides overrides = new BarOverrides();
+		assertTrue(overrides.isEmpty());
+		overrides.setShape(BarShape.SLIM);
+		overrides.setHpPosition(TextPosition.ABOVE_RIGHT);
+		overrides.setBreakpoints("50");
+
+		overrides.setTextShadow(false);
+		overrides.setBreakpointGap(4);
+		BarOverrides copy = overrides.copy();
+		assertEquals(overrides, copy);
+		copy.clear();
+		assertTrue(copy.isEmpty());
+		assertFalse(overrides.isEmpty());
+	}
+
+	@Test
+	public void textShadowAndGapOverride()
+	{
+		BarOverrides overrides = new BarOverrides();
+		overrides.setTextShadow(false);
+		overrides.setBreakpointGap(5);
+		BarAppearance appearance = GlobalSettings.factoryAppearance().with(overrides);
+		assertFalse(appearance.isTextShadow());
+		assertEquals(5, appearance.getBreakpointGap());
+	}
+
+	@Test
+	public void factoryDefaultsMatchConfig()
+	{
+		BarAppearance factory = GlobalSettings.factoryAppearance();
+		assertEquals(BarShape.OLD_SCHOOL, factory.getShape());
+		assertEquals(TextPosition.INSIDE_LEFT, factory.getNamePosition());
+		assertEquals(16, factory.getHpSize());
+	}
+}

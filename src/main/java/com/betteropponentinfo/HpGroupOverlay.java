@@ -1,9 +1,16 @@
 package com.betteropponentinfo;
 
+import java.awt.BasicStroke;
+import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.FontMetrics;
+import java.awt.Point;
+import java.awt.Stroke;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.util.List;
+import java.util.Objects;
+import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayManager;
@@ -23,6 +30,14 @@ abstract class HpGroupOverlay extends Overlay
 	private final String name;
 
 	private final Rectangle barBounds = new Rectangle();
+
+	private static final Color OUTLINE = new Color(255, 255, 255, 120);
+	private static final Stroke DASHED = new BasicStroke(1, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 1, new float[]{4, 3}, 0);
+	static final String DRAG_HINT = "Hold Alt to move or resize";
+
+	// Position last seen, to notice the user moving the frame
+	private Point lastLocation;
+	private boolean locationKnown;
 
 	// Frame size last applied by or read from the settings, used to tell a drag apart from a settings change
 	private Dimension syncedSize;
@@ -51,6 +66,9 @@ abstract class HpGroupOverlay extends Overlay
 		return name;
 	}
 
+	/** Name shown on the frame in Preview. */
+	abstract String frameLabel();
+
 	/** False hides the frame, for example a disabled group. */
 	abstract boolean isActive();
 
@@ -66,6 +84,8 @@ abstract class HpGroupOverlay extends Overlay
 	abstract GrowDirection growDirection();
 
 	abstract BarAlignment alignment();
+
+	abstract BarLayout layout();
 
 	/** The slots the frame reserves room for, which decide its size. */
 	abstract List<FrameLayout.SlotSpec> reservedSlots(Graphics2D graphics);
@@ -103,7 +123,39 @@ abstract class HpGroupOverlay extends Overlay
 		int spacing = spacing();
 		List<FrameLayout.SlotSpec> reserved = reservedSlots(graphics);
 
-		Dimension frame = syncFrameSize(reserved, spacing);
+		boolean vertical = layout() == BarLayout.VERTICAL;
+		Dimension frame = syncFrameSize(reserved, spacing, vertical);
+		noticeMove();
+		if (vertical)
+		{
+			// A vertical group is the horizontal layout turned a quarter left: bars fill from the bottom, the first bar
+			// is on the left, text reads upwards along each bar, and "above" text sits on its left
+			Graphics2D turned = (Graphics2D) graphics.create();
+			try
+			{
+				turned.translate(0, frame.height);
+				turned.rotate(-Math.PI / 2);
+				renderHorizontal(turned, bars, reserved, swap(frame), spacing);
+			}
+			finally
+			{
+				turned.dispose();
+			}
+		}
+		else
+		{
+			renderHorizontal(graphics, bars, reserved, frame, spacing);
+		}
+		if (plugin.isPreview())
+		{
+			paintPreviewFrame(graphics, frame);
+		}
+		return frame;
+	}
+
+	private void renderHorizontal(Graphics2D graphics, List<PlacedBar> bars, List<FrameLayout.SlotSpec> reserved,
+		Dimension frame, int spacing)
+	{
 		int unit = FrameLayout.unitHeight(frame.height, spacing, reserved);
 		GrowDirection direction = growDirection();
 		BarAlignment alignment = alignment();
@@ -123,20 +175,20 @@ abstract class HpGroupOverlay extends Overlay
 			barBounds.setBounds(FrameLayout.barX(frame.width, barWidth, anchor), slotTop + spec.getTextAbove(), barWidth, barHeight);
 			BarData bar = placed.getBar();
 			renderer.render(graphics, barBounds, bar, appearance, plugin.getBreakpoints(bar.getName(), appearance));
-			BarTextPainter.paint(graphics, barBounds, BarRenderer.mainBarHeight(bar, barHeight, appearance), bar, appearance);
+			BarTextPainter.paint(graphics, barBounds, bar, appearance);
 
 			cursor += slotHeight + spacing;
 		}
-
-		return frame;
 	}
 
 	/**
 	 * Keeps the frame size and the group's size settings in step, and returns the frame size to draw at.
 	 */
-	private Dimension syncFrameSize(List<FrameLayout.SlotSpec> reserved, int spacing)
+	private Dimension syncFrameSize(List<FrameLayout.SlotSpec> reserved, int spacing, boolean vertical)
 	{
-		Dimension expected = FrameLayout.frameSize(configuredWidth(), configuredUnitHeight(), spacing, reserved);
+		// Sizes are worked out as a horizontal frame; a vertical frame is the same turned on its side
+		Dimension horizontal = FrameLayout.frameSize(configuredWidth(), configuredUnitHeight(), spacing, reserved);
+		Dimension expected = vertical ? swap(horizontal) : horizontal;
 		Dimension current = getPreferredSize();
 
 		if (current == null || syncedSize == null)
@@ -147,8 +199,10 @@ abstract class HpGroupOverlay extends Overlay
 		else if (!current.equals(syncedSize))
 		{
 			// The user dragged the frame: work out the new size and save it
-			int width = FrameLayout.frameWidth(current.width);
-			int unit = FrameLayout.unitHeight(current.height, spacing, reserved);
+			plugin.markDragHintSeen();
+			Dimension dragged = vertical ? swap(current) : current;
+			int width = FrameLayout.frameWidth(dragged.width);
+			int unit = FrameLayout.unitHeight(dragged.height, spacing, reserved);
 			syncedSize = new Dimension(current);
 			if (width != configuredWidth() || unit != configuredUnitHeight())
 			{
@@ -162,6 +216,55 @@ abstract class HpGroupOverlay extends Overlay
 		}
 
 		return getPreferredSize();
+	}
+
+	/**
+	 * Moving a frame also means the user has found Alt-drag.
+	 */
+	private void noticeMove()
+	{
+		Point location = getPreferredLocation();
+		if (locationKnown && !Objects.equals(location, lastLocation))
+		{
+			plugin.markDragHintSeen();
+		}
+		lastLocation = location == null ? null : new Point(location);
+		locationKnown = true;
+	}
+
+	/**
+	 * In Preview: a dashed outline and the group's name, so users can tell frames apart, plus a hint on how to move
+	 * them until they have.
+	 */
+	private void paintPreviewFrame(Graphics2D graphics, Dimension frame)
+	{
+		Stroke oldStroke = graphics.getStroke();
+		graphics.setFont(FontManager.getRunescapeSmallFont());
+		FontMetrics metrics = graphics.getFontMetrics();
+
+		graphics.setStroke(DASHED);
+		graphics.setColor(OUTLINE);
+		graphics.drawRect(-2, -2, frame.width + 3, frame.height + 3);
+		graphics.setStroke(oldStroke);
+
+		drawShadowed(graphics, frameLabel(), 0, -4, Color.WHITE);
+		if (!plugin.isDragHintSeen())
+		{
+			drawShadowed(graphics, DRAG_HINT, 0, frame.height + 3 + metrics.getAscent(), new Color(255, 220, 120));
+		}
+	}
+
+	private static void drawShadowed(Graphics2D graphics, String text, int x, int y, Color color)
+	{
+		graphics.setColor(Color.BLACK);
+		graphics.drawString(text, x + 1, y + 1);
+		graphics.setColor(color);
+		graphics.drawString(text, x, y);
+	}
+
+	private static Dimension swap(Dimension d)
+	{
+		return new Dimension(d.height, d.width);
 	}
 
 	private void apply(Dimension size)

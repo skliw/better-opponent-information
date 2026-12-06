@@ -33,6 +33,13 @@ class CustomGroupOverlay extends HpGroupOverlay
 	}
 
 	@Override
+	String frameLabel()
+	{
+		HpGroup group = group();
+		return group == null || group.getName().trim().isEmpty() ? "Custom group" : group.getName();
+	}
+
+	@Override
 	boolean isActive()
 	{
 		HpGroup group = group();
@@ -82,6 +89,13 @@ class CustomGroupOverlay extends HpGroupOverlay
 	{
 		HpGroup group = group();
 		return group != null ? group.getAlignment() : BarAlignment.CENTER;
+	}
+
+	@Override
+	BarLayout layout()
+	{
+		HpGroup group = group();
+		return group != null ? group.getLayout() : BarLayout.HORIZONTAL;
 	}
 
 	@Override

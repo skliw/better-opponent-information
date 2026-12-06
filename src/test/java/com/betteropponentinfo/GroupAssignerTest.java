@@ -174,4 +174,51 @@ public class GroupAssignerTest
 		HpGroup named = group("n", "A", "B");
 		assertEquals(2, CustomGroupOverlay.slotMembers(named).size());
 	}
+	@Test
+	public void playersOnlyGoToAnyPlayer()
+	{
+		HpGroup minions = group("minions");
+		minions.getMembers().add(rule(MemberMatch.ANY_OTHER, ""));
+		HpGroup players = group("players");
+		players.getMembers().add(rule(MemberMatch.ANY_PLAYER, ""));
+		BarData player = BarData.builder().key("p").name("Zezima").player(true).build();
+
+		GroupAssigner.Result result = GroupAssigner.assign(Arrays.asList(player, bar("Goblin", 1)),
+			Arrays.asList(minions, players));
+
+		assertEquals(Collections.singletonList("Zezima"), names(result.byGroup.get("players")));
+		assertEquals(Collections.singletonList("Goblin"), names(result.byGroup.get("minions")));
+	}
+
+	@Test
+	public void eachGroupKeepsBarsForItsOwnTime()
+	{
+		// 5 s is 9 ticks, 30 s is 50 ticks
+		HpGroup quick = group("quick", "Goblin");
+		quick.setKeepBarsSeconds(5);
+		HpGroup slow = group("slow", "Guard");
+		slow.setKeepBarsSeconds(30);
+		BarData goblin = BarData.builder().name("Goblin").lastEngagedTick(100).build();
+		BarData guard = BarData.builder().name("Guard").lastEngagedTick(100).build();
+		BarData nearbyGoblin = BarData.builder().name("Goblin").lastEngagedTick(0).nearby(true).build();
+
+		GroupAssigner.Result fresh = GroupAssigner.assign(Arrays.asList(goblin, guard), Arrays.asList(quick, slow), 109);
+		assertEquals(1, fresh.byGroup.get("quick").size());
+
+		GroupAssigner.Result later = GroupAssigner.assign(Arrays.asList(goblin, guard, nearbyGoblin),
+			Arrays.asList(quick, slow), 120);
+		// The old goblin is gone and doesn't fall back to the default group; the nearby one stays
+		assertEquals(1, later.byGroup.get("quick").size());
+		assertTrue(later.byGroup.get("quick").get(0).getBar().isNearby());
+		assertEquals(1, later.byGroup.get("slow").size());
+		assertTrue(later.unassigned.isEmpty());
+	}
+
+	@Test
+	public void secondsBecomeTicks()
+	{
+		assertEquals(9, GroupAssigner.secondsToTicks(5));
+		assertEquals(2, GroupAssigner.secondsToTicks(1));
+		assertEquals(100, GroupAssigner.secondsToTicks(60));
+	}
 }
