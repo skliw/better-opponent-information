@@ -172,6 +172,28 @@ final class PanelComponents
 		return field;
 	}
 
+	/**
+	 * Lines up everything in a column on one left edge. In a vertical BoxLayout, children with different
+	 * alignments (Swing gives labels left and panels centre) are offset from each other, so text, lists and rows
+	 * would not line up. Goes through nested columns too.
+	 */
+	static void alignLeft(java.awt.Container container)
+	{
+		boolean column = container.getLayout() instanceof javax.swing.BoxLayout
+			&& ((javax.swing.BoxLayout) container.getLayout()).getAxis() == javax.swing.BoxLayout.Y_AXIS;
+		for (java.awt.Component child : container.getComponents())
+		{
+			if (column && child instanceof javax.swing.JComponent)
+			{
+				((javax.swing.JComponent) child).setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+			}
+			if (child instanceof java.awt.Container)
+			{
+				alignLeft((java.awt.Container) child);
+			}
+		}
+	}
+
 	static JPanel section()
 	{
 		JPanel panel = new JPanel();

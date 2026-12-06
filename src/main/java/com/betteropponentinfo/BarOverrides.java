@@ -55,6 +55,25 @@ class BarOverrides
 		return equals(new BarOverrides());
 	}
 
+	/**
+	 * @return how many settings are set here rather than taken from the next level up
+	 */
+	int setCount()
+	{
+		int count = 0;
+		for (Object value : new Object[]{shape, colorMode, lowHealthColor, healthColor, backgroundColor, borderColor,
+			borderWidth, extraBarColor, textColor, queuedColor, partyColor, markerPosition, namePosition, levelPosition,
+			hpPosition, queuedPosition, queuedText, queuedTextColored, hpFormat, font, customFont, nameSize, hpSize,
+			extraBarPercent, textShadow, breakpointGap, breakpoints})
+		{
+			if (value != null)
+			{
+				count++;
+			}
+		}
+		return count;
+	}
+
 	BarOverrides copy()
 	{
 		BarOverrides c = new BarOverrides();

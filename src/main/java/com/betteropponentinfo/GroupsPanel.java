@@ -56,6 +56,9 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 	private static final String NAMEPLATE_ID = "nameplates";
 	private static final String SELF_ID = "selfNameplate";
 	private static final String FEATURES_ID = "features";
+	// Width of grey notes inside a card, and of notes between cards, in pixels
+	private static final int NOTE_WIDTH = PluginPanel.PANEL_WIDTH - 45;
+	private static final int OUTER_NOTE_WIDTH = PluginPanel.PANEL_WIDTH - 30;
 	private static final Color MATCHED = new Color(80, 220, 100);
 
 	/** Config keys shown in the sidebar: a change from elsewhere (profile switch, import) rebuilds it. */
@@ -178,8 +181,8 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 		previewRow.add(previewNote, BorderLayout.CENTER);
 		header.add(previewRow);
 
-		JLabel help = new JLabel("<html>Opponents not in a group use the HP bars card. Hold Alt and drag a frame to move"
-			+ " or resize it.</html>");
+		JLabel help = new JLabel("<html><div style='width:" + OUTER_NOTE_WIDTH + "px'>Opponents not in a group use the HP"
+			+ " bars card. Hold Alt and drag a frame to move or resize it.</div></html>");
 		help.setFont(FontManager.getRunescapeSmallFont());
 		help.setForeground(Color.LIGHT_GRAY);
 		help.setAlignmentX(LEFT_ALIGNMENT);
@@ -315,10 +318,13 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 		List<HpGroup> groups = store.getGroups();
 		if (groups.isEmpty())
 		{
-			JLabel empty = new JLabel("<html>No groups yet. Add one to give an encounter its own HP bar frame, for"
-				+ " example a boss with its minions under it, or its own nameplate style.</html>");
-			empty.setFont(FontManager.getRunescapeSmallFont());
-			empty.setForeground(Color.GRAY);
+			JPanel empty = new JPanel(new BorderLayout());
+			empty.setOpaque(false);
+			empty.setAlignmentX(CENTER_ALIGNMENT);
+			empty.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 4));
+			empty.add(wrappedNote("No groups yet. Add one to give an encounter its own HP bar frame, for example a boss"
+				+ " with its minions under it, or its own nameplate style."), BorderLayout.CENTER);
+			empty.setMaximumSize(new Dimension(Integer.MAX_VALUE, empty.getPreferredSize().height));
 			cardsContainer.add(empty);
 		}
 
@@ -340,14 +346,28 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 	 */
 	private JComponent groupsHeading()
 	{
-		JPanel heading = new JPanel();
-		heading.setLayout(new BoxLayout(heading, BoxLayout.Y_AXIS));
+		// Lined up with the cards (same alignment, same inset), with its text wrapped to the panel's width
+		JPanel heading = new JPanel(new BorderLayout(0, 2));
 		heading.setOpaque(false);
-		heading.setAlignmentX(LEFT_ALIGNMENT);
-		heading.add(PanelComponents.heading("Groups"));
-		heading.add(smallNote("Special rules and styles for chosen NPCs, for HP bars, nameplates or both. The first"
-			+ " group an NPC matches takes it."));
+		heading.setAlignmentX(CENTER_ALIGNMENT);
+		heading.setBorder(BorderFactory.createEmptyBorder(2, 4, 4, 4));
+		heading.add(PanelComponents.heading("Groups"), BorderLayout.NORTH);
+		heading.add(wrappedNote("Special rules and styles for chosen NPCs, for HP bars, nameplates or both. The first"
+			+ " group an NPC matches takes it."), BorderLayout.CENTER);
+		heading.setMaximumSize(new Dimension(Integer.MAX_VALUE, heading.getPreferredSize().height));
 		return heading;
+	}
+
+	/**
+	 * Grey text that wraps to the width of the sidebar, for text outside a card.
+	 */
+	private static JLabel wrappedNote(String text)
+	{
+		JLabel note = new JLabel("<html><div style='width:" + OUTER_NOTE_WIDTH + "px'>" + text
+			+ "</div></html>");
+		note.setFont(FontManager.getRunescapeSmallFont());
+		note.setForeground(Color.GRAY);
+		return note;
 	}
 
 	// Card chrome shared by all cards
@@ -399,7 +419,9 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 
 		if (open)
 		{
-			card.add(body.get(), BorderLayout.CENTER);
+			JComponent content = body.get();
+			PanelComponents.alignLeft(content);
+			card.add(content, BorderLayout.CENTER);
 		}
 		return card;
 	}
@@ -459,16 +481,13 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 			body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
 			body.setOpaque(false);
 
-			JLabel note = new JLabel("<html>The starting look for everything: HP bars, nameplates and groups. Each can change it.</html>");
-			note.setFont(FontManager.getRunescapeSmallFont());
-			note.setForeground(Color.GRAY);
-			body.add(note);
+			body.add(smallNote("The starting look for everything: HP bars, nameplates and groups. Each can change it."));
 
 			body.add(new OverridesEditor(GlobalSettings.read(configManager), GlobalSettings.factoryAppearance(),
 				GLOBAL_ID, expandedSections, colorPickerManager,
 				change -> editGlobal(change, false),
 				change -> editGlobal(change, true),
-				false));
+				false).inheritsFrom("the built-in defaults"));
 			return body;
 		});
 	}
@@ -502,10 +521,7 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 		return card(DEFAULT_ID, cardTitle("HP bars"), summary, null, () ->
 		{
 			JPanel body = PanelComponents.section();
-			JLabel note = new JLabel("<html>The HP bar overlay for every opponent that isn't in a group with its own frame.</html>");
-			note.setFont(FontManager.getRunescapeSmallFont());
-			note.setForeground(Color.GRAY);
-			body.add(note);
+			body.add(smallNote("The HP bar overlay for every opponent that isn't in a group with its own frame."));
 
 			body.add(checkRow("Multi Opponent Information", config.multiCombat(), v -> setConfig("multiCombat", v),
 				"One bar per opponent, for multi-combat. Off shows only the current opponent, like Opponent Information."));
@@ -572,11 +588,8 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 				"These never get a bar from the HP bars card, even if they match the list above"));
 
 			body.add(PanelComponents.heading("Breakpoints list"));
-			JLabel bpHelp = new JLabel("<html>One opponent per line, for example<br>Vasa Nistirio: 75, 50, 25<br>Used by"
-				+ " every bar that doesn't set its own breakpoints.</html>");
-			bpHelp.setFont(FontManager.getRunescapeSmallFont());
-			bpHelp.setForeground(Color.GRAY);
-			body.add(bpHelp);
+			body.add(smallNote("One opponent per line, for example<br>Vasa Nistirio: 75, 50, 25<br>Used by every bar that"
+				+ " doesn't set its own breakpoints."));
 			JTextArea breakpoints = new JTextArea(config.breakpoints(), 4, 20);
 			breakpoints.setLineWrap(false);
 			breakpoints.getDocument().addDocumentListener(new DocumentListener()
@@ -616,7 +629,7 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 		return card(NAMEPLATE_ID, cardTitle("NPC nameplates"), summary, null, () ->
 		{
 			JPanel body = PanelComponents.section();
-			body.add(smallNote("Bars over NPCs in the game world, where the game draws its own HP bar. A group can"
+			body.add(smallNote("Bars over NPCs, where the game draws its own HP bar. A group can"
 				+ " always or never show them, and give them its own style."));
 			body.add(checkRow("Show nameplates", config.nameplates(), v -> setConfig("nameplates", v),
 				"Draw a bar over NPCs in the game world. Also turns your own nameplate on or off."));
@@ -666,13 +679,15 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 				"While the game's HP bars are hidden, still show the game's bar over other players"));
 			body.add(smallNote("Your own game HP bar is in the My nameplate card."));
 
-			body.add(collapsible("Style", NAMEPLATE_ID + ":style",
+			body.add(smallNote("Nameplates start from Shared style with a few built-in changes: name and level hidden, HP as a"
+				+ " percentage above the bar, text size 12, border 1. Shape and colours follow Shared style."));
+			body.add(collapsible(styleTitle("Style", plugin.getNameplateOverrides()), NAMEPLATE_ID + ":style",
 				new OverridesEditor(plugin.getNameplateOverrides(),
 					BarAppearance.from(config).with(BetterOpponentInfoPlugin.NAMEPLATE_PRESET),
 					NAMEPLATE_ID, expandedSections, colorPickerManager,
 					change -> editNameplateStyle(change, false),
 					change -> editNameplateStyle(change, true),
-					true)));
+					true).inheritsFrom("Shared style and the nameplate defaults")));
 			return body;
 		});
 	}
@@ -696,14 +711,15 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 			body.add(checkRow("Keep my game HP bar", config.keepMyGameHpBar(), v -> setConfig("keepMyGameHpBar", v),
 				"<html>When Show on me is off and the game's HP bars are hidden, still show the game's bar over you, the same"
 				+ " way the game does.</html>"));
-			body.add(collapsible("Style", SELF_ID + ":style",
+			body.add(collapsible(styleTitle("Style", plugin.getSelfNameplateOverrides()), SELF_ID + ":style",
 				new OverridesEditor(plugin.getSelfNameplateOverrides(),
 					BarAppearance.from(config).with(BetterOpponentInfoPlugin.NAMEPLATE_PRESET).with(plugin.getNameplateOverrides()),
 					NAMEPLATE_ID + ":selfstyle", expandedSections, colorPickerManager,
 					change -> editSelfStyle(change, false),
 					change -> editSelfStyle(change, true),
-					true)));
-			body.add(smallNote("Starts from the NPC nameplates style; anything set here is just for you."));
+					true).inheritsFrom("the NPC nameplates style")));
+			body.add(smallNote("Starts from the NPC nameplates style (which starts from Shared style); anything set here is"
+				+ " just for you."));
 			return body;
 		});
 	}
@@ -748,7 +764,8 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 
 	private static JLabel smallNote(String text)
 	{
-		JLabel note = new JLabel("<html>" + text + "</html>");
+		// A set width, so the text wraps to the card and the label is as tall as the wrapped text
+		JLabel note = new JLabel("<html><div style='width:" + NOTE_WIDTH + "px'>" + text + "</div></html>");
 		note.setFont(FontManager.getRunescapeSmallFont());
 		note.setForeground(Color.GRAY);
 		note.setAlignmentX(LEFT_ALIGNMENT);
@@ -1064,6 +1081,15 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 	/**
 	 * A collapsible section with a toggle header; remembers whether it's open by key.
 	 */
+	/**
+	 * @return a style section's title, with how many settings it sets itself
+	 */
+	private static String styleTitle(String title, BarOverrides overrides)
+	{
+		int set = overrides.setCount();
+		return set == 0 ? title : title + " (" + set + " set here)";
+	}
+
 	private JPanel collapsible(String title, String key, JComponent body)
 	{
 		JPanel wrapper = new JPanel(new BorderLayout());
@@ -1143,7 +1169,7 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 			body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
 			body.setOpaque(false);
 			body.add(collapsible("Frame", groupId + ":frame", frameSettings(group)));
-			body.add(collapsible("Style for all bars in this group", groupId + ":appearance",
+			body.add(collapsible(styleTitle("Style for all bars in this group", group.getDefaults()), groupId + ":appearance",
 				new OverridesEditor(group.getDefaults(), global, groupId + ":style", expandedSections, colorPickerManager,
 					change -> edit(groupId, g -> change.accept(g.getDefaults())),
 					change -> restructure(list ->
@@ -1153,8 +1179,8 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 						{
 							change.accept(g.getDefaults());
 						}
-					}), true)));
-			body.add(collapsible("Nameplate style for this group", groupId + ":nameplate",
+					}), true).inheritsFrom("Shared style")));
+			body.add(collapsible(styleTitle("Nameplate style for this group", group.getNameplateStyle()), groupId + ":nameplate",
 				new OverridesEditor(group.getNameplateStyle(), plugin.getNameplateAppearance(null), groupId + ":np",
 					expandedSections, colorPickerManager,
 					change -> edit(groupId, g -> change.accept(g.getNameplateStyle())),
@@ -1165,7 +1191,7 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 						{
 							change.accept(g.getNameplateStyle());
 						}
-					}), true)));
+					}), true).inheritsFrom("the NPC nameplates style")));
 			body.add(members(group, global.with(group.getDefaults())));
 			return body;
 		}
@@ -1313,11 +1339,8 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 			title.add(addButtons, BorderLayout.EAST);
 			panel.add(title);
 
-			JLabel help = new JLabel("<html>In the order their bars show. An exact name beats a rule; ✓ means it matched"
-				+ " in the last few minutes.</html>");
-			help.setFont(FontManager.getRunescapeSmallFont());
-			help.setForeground(Color.GRAY);
-			panel.add(help);
+			panel.add(smallNote("In the order their bars show. An exact name beats a rule; ✓ means it matched in the"
+				+ " last few minutes."));
 
 			List<GroupMember> members = group.getMembers();
 			for (int i = 0; i < members.size(); i++)
@@ -1423,7 +1446,7 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 			settings.add(new OverridesEditor(member.getOverrides(), groupAppearance, groupId + ":member:" + index,
 				expandedSections, colorPickerManager,
 				change -> editMember(groupId, index, m -> change.accept(m.getOverrides())),
-				change -> restructureMember(groupId, index, m -> change.accept(m.getOverrides())), true));
+				change -> restructureMember(groupId, index, m -> change.accept(m.getOverrides())), true).inheritsFrom("this group's style"));
 
 			String title = "Bar settings" + (member.getOverrides().isEmpty() ? "" : " (styled)");
 			wrapper.add(collapsible(title, groupId + ":member:" + index, settings), BorderLayout.CENTER);

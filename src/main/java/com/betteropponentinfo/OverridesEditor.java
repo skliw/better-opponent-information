@@ -4,7 +4,6 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
 import java.awt.Graphics;
 import java.awt.GridLayout;
 import java.util.ArrayList;
@@ -29,6 +28,7 @@ import javax.swing.JPanel;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import net.runelite.client.ui.FontManager;
+import net.runelite.client.ui.PluginPanel;
 import net.runelite.client.ui.components.colorpicker.ColorPickerManager;
 import net.runelite.client.ui.components.colorpicker.RuneliteColorPicker;
 
@@ -105,6 +105,11 @@ class OverridesEditor extends JPanel
 	// False in the global card: there's no level above, so dropdowns list only real values
 	private final Map<String, Section> sections = new LinkedHashMap<>();
 	private final JButton resetAll;
+	// How many settings are set here, and what the rest follows
+	private final JLabel summary = new JLabel();
+	// Room for the summary beside the Reset all button
+	private static final int SUMMARY_WIDTH = PluginPanel.PANEL_WIDTH - 110;
+	private String above = "the level above";
 	// Set while a reset puts a control back, so the control's listener doesn't save again
 	private boolean updating;
 
@@ -130,8 +135,10 @@ class OverridesEditor extends JPanel
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 		setOpaque(false);
 
-		JPanel top = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+		JPanel top = new JPanel(new BorderLayout(4, 0));
 		top.setOpaque(false);
+		summary.setFont(FontManager.getRunescapeSmallFont());
+		top.add(summary, BorderLayout.CENTER);
 		resetAll = PanelComponents.smallButton("Reset all", "Set every style setting here back to Default", () ->
 		{
 			int answer = JOptionPane.showConfirmDialog(this, "Set every style setting here back to Default?",
@@ -141,7 +148,8 @@ class OverridesEditor extends JPanel
 				applyAndRefresh.accept(BarOverrides::clear);
 			}
 		});
-		top.add(resetAll);
+		top.add(resetAll, BorderLayout.EAST);
+		top.setAlignmentX(LEFT_ALIGNMENT);
 		add(top);
 
 		// Style
@@ -253,7 +261,32 @@ class OverridesEditor extends JPanel
 			section.toggle.setForeground(count > 0 ? CHANGED : Color.WHITE);
 		}
 		resetAll.setEnabled(!local.isEmpty());
+		int set = local.setCount();
+		if (set == 0)
+		{
+			summary.setText("<html><div style='width:" + SUMMARY_WIDTH + "px'>Nothing set here: everything follows " + above
+				+ ".</div></html>");
+			summary.setForeground(Color.GRAY);
+		}
+		else
+		{
+			summary.setText("<html><div style='width:" + SUMMARY_WIDTH + "px'>" + set + (set == 1 ? " setting" : " settings") + " set here (marked •). These don't"
+				+ " follow " + above + "; the rest do.</div></html>");
+			summary.setForeground(CHANGED);
+		}
 		revalidate();
+	}
+
+	/**
+	 * Name the level this editor's unset settings come from, for the summary line, for example "Shared style".
+	 *
+	 * @return this editor
+	 */
+	OverridesEditor inheritsFrom(String name)
+	{
+		above = name;
+		updateMarkers();
+		return this;
 	}
 
 	// Layout
@@ -653,7 +686,8 @@ class OverridesEditor extends JPanel
 	{
 		JPanel wrapper = new JPanel(new BorderLayout(0, 2));
 		wrapper.setOpaque(false);
-		JLabel title = new JLabel("Theme (click to apply)");
+		JLabel title = new JLabel("<html><div style='width:" + (PluginPanel.PANEL_WIDTH - 65) + "px'>Theme (click to apply)."
+			+ " Sets the shape, colours and border here, so they stop following " + above + " until reset.</div></html>");
 		title.setFont(FontManager.getRunescapeSmallFont());
 		title.setForeground(Color.LIGHT_GRAY);
 		title.setToolTipText("Sets the shape, color mode, colors and border; you can change them afterwards");

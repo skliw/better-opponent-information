@@ -131,6 +131,7 @@ public class SettingsTransferTest
 		overrides.setQueuedPosition(TextPosition.BELOW_RIGHT);
 		overrides.setQueuedText(QueuedTextMode.SEPARATE);
 		overrides.setQueuedTextColored(false);
+		assertEquals(8, overrides.setCount());
 		BarOverrides copy = overrides.copy();
 		assertEquals(overrides, copy);
 		copy.clear();

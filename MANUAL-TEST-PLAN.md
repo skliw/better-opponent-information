@@ -353,3 +353,15 @@ The **My nameplate** card has Show on me, Show, Keep my game HP bar and Style.
 - [ ] A group's Nameplates choice reads "Same as NPC nameplates card". No text anywhere still says "Default group",
   "Defaults for all bars" or "Nameplates card".
 - [ ] In Preview, the default frame's label reads "HP bars".
+
+## 24. Which settings follow Shared style (new, unreleased)
+
+- [ ] Every style editor starts with a line: "Nothing set here: everything follows …" or "N settings set here (marked •).
+  These don't follow …; the rest do." It names the level above: built-in defaults (Shared style), Shared style and the
+  nameplate defaults (NPC nameplates), the NPC nameplates style (My nameplate, a group's nameplate style), Shared style
+  (a group's bar style), this group's style (a member).
+- [ ] Collapsed style sections show the count, e.g. "Style (12 set here)".
+- [ ] NPC nameplates explains the built-in nameplate changes (name and level hidden, HP % above, size 12, border 1).
+- [ ] The theme label says applying one sets shape, colours and border here.
+- [ ] Your My nameplate style should show about 12 set here (from the theme you applied). Press Reset all: the count goes to
+  nothing, and changing Shape in Shared style now changes your nameplate too.
