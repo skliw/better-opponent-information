@@ -446,6 +446,7 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 	public void onAnimationChanged(AnimationChanged event)
 	{
 		tracker.onAnimationChanged(event.getActor());
+		queuedDamage.onAnimationChanged(event.getActor());
 	}
 
 	@Subscribe

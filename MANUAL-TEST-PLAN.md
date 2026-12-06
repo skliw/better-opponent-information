@@ -452,3 +452,13 @@ The My nameplate card is now **Player nameplates**, with **Me** and **Other play
    its bars follow HP bars style changes it doesn't set itself.
 5. Reset all in the HP bars Style: bars follow Shared style again.
 6. Export, then import: the HP bars style comes back. Importing a file without one clears it.
+
+## 33. No queued damage for area attacks
+
+1. In a multi-combat area, burst or barrage a group of NPCs (cast manually and autocast): no queued damage shows on
+   your target, and nothing is shared with the party. Hitsplats and HP still update.
+2. Rush or blitz (single-target) in multi: queued damage shows as normal.
+3. Burst or barrage in a single-combat area: queued damage shows (only one target can be hit).
+4. Chinchompas, Venator bow, obligator: none in multi.
+5. Scythe of vitur on small NPCs in multi: none. On a big NPC (such as a ToB boss): queued damage shows.
+6. Dragon 2h sword or Dinh's bulwark special attack in multi: none.

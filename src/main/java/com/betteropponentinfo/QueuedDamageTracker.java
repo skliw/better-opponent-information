@@ -11,8 +11,10 @@ import net.runelite.api.EquipmentInventorySlot;
 import net.runelite.api.Item;
 import net.runelite.api.ItemContainer;
 import net.runelite.api.NPC;
+import net.runelite.api.NPCComposition;
 import net.runelite.api.Player;
 import net.runelite.api.Skill;
+import net.runelite.api.gameval.AnimationID;
 import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
@@ -78,7 +80,7 @@ class QueuedDamageTracker
 
 		Player local = client.getLocalPlayer();
 		Actor target = local != null ? local.getInteracting() : null;
-		if (!(target instanceof NPC || target instanceof Player) || isAreaAttack())
+		if (!(target instanceof NPC || target instanceof Player) || isAreaAttack(local, target))
 		{
 			return;
 		}
@@ -93,6 +95,23 @@ class QueuedDamageTracker
 		}
 		hits.add(target, npcId, raw, (int) Math.round(raw / multiplier), client.getTickCount());
 		shareWithParty();
+	}
+
+	/**
+	 * The player started an animation. A burst or barrage cast can show up just after its XP drop on the same tick, so
+	 * anything queued on that tick is dropped again.
+	 */
+	void onAnimationChanged(Actor actor)
+	{
+		Player local = client.getLocalPlayer();
+		if (actor == null || actor != local || actor.getAnimation() != AnimationID.ZAROS_VERTICAL_CASTING || !inMulti())
+		{
+			return;
+		}
+		if (hits.removeQueuedAt(client.getTickCount()))
+		{
+			shareWithParty();
+		}
 	}
 
 	void onHitsplat(Actor actor, boolean mine, int amount)
@@ -187,23 +206,49 @@ class QueuedDamageTracker
 	}
 
 	/**
-	 * @return true if this attack can hit several targets in a multi-combat area: chinchompas, Venator bow bounces,
-	 * or the Dinh's bulwark special attack. Ancient burst and barrage spells aren't detected yet; their hits are
-	 * cleared as soon as they land.
+	 * @return true if this attack can hit several targets in a multi-combat area, so its one XP drop can't be put on
+	 * the target: Ancient burst and barrage spells, chinchompas, Venator bow bounces, the obligator, the Scythe of vitur against a
+	 * small target (a big one takes every hit itself), and the Dinh's bulwark and dragon 2h sword special attacks
 	 */
-	private boolean isAreaAttack()
+	private boolean isAreaAttack(Player local, Actor target)
 	{
-		if (client.getVarbitValue(VarbitID.MULTIWAY_INDICATOR) != 1)
+		if (!inMulti())
 		{
 			return false;
 		}
+		if (local.getAnimation() == AnimationID.ZAROS_VERTICAL_CASTING)
+		{
+			return true;
+		}
 		String weapon = weaponName();
-		if (weapon.contains("chinchompa") || weapon.contains("venator bow"))
+		if (weapon.contains("chinchompa") || weapon.contains("venator bow") || weapon.contains("obligator"))
+		{
+			return true;
+		}
+		if (weapon.contains("scythe of vitur") && isSmall(target))
 		{
 			return true;
 		}
 		boolean usedSpec = lastSpecEnergy >= 0 && client.getVarpValue(VarPlayerID.SA_ENERGY) < lastSpecEnergy;
-		return usedSpec && weapon.contains("dinh's bulwark");
+		return usedSpec && (weapon.contains("dinh's bulwark") || weapon.contains("dragon 2h sword"));
+	}
+
+	private boolean inMulti()
+	{
+		return client.getVarbitValue(VarbitID.MULTIWAY_INDICATOR) == 1;
+	}
+
+	/**
+	 * @return true for a target one tile big: players, and NPCs of size 1
+	 */
+	private static boolean isSmall(Actor target)
+	{
+		if (target instanceof NPC)
+		{
+			NPCComposition composition = ((NPC) target).getTransformedComposition();
+			return composition == null || composition.getSize() <= 1;
+		}
+		return true;
 	}
 
 	private String weaponName()

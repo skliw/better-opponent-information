@@ -974,7 +974,7 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 	private static final String SHRINK_TIP = "<html>When text doesn't fit, make it smaller (down to the smallest size) before"
 		+ " shortening it with \"...\" or hiding it.</html>";
 	private static final String QUEUED_TIP = "<html>Show the damage your attack is about to do before the hitsplat"
-		+ " lands, worked out from your XP drop. Single-target attacks only. Its colour is under Style > Colours.</html>";
+		+ " lands, worked out from your XP drop. Single-target attacks only:<br>in multi-combat, area attacks (burst and barrage, chinchompas, scythe on small NPCs and so on) show none. Its colour is under Style > Colours.</html>";
 	private static final String PARTY_TARGETS_TIP = "<html>Give a bar to NPCs that RuneLite party members near you are"
 		+ " attacking, once the game shows their health.<br>Works whether or not they run this plugin. Needs RuneLite's Party"
 		+ " plugin. Only NPCs, never players.</html>";

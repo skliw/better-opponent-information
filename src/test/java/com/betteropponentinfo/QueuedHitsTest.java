@@ -1,6 +1,7 @@
 package com.betteropponentinfo;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +34,17 @@ public class QueuedHitsTest
 		assertEquals(0, hits.get("goblin"));
 		assertEquals(1, learned.size());
 		assertEquals(20, learned.get(0)[2]);
+	}
+
+	@Test
+	public void areaAttacksAreDroppedByTick()
+	{
+		hits.add("goblin", 1, 20, 20, 5);
+		hits.add("guard", 2, 10, 10, 4);
+		assertTrue(hits.removeQueuedAt(5));
+		assertEquals(0, hits.get("goblin"));
+		assertEquals(10, hits.get("guard"));
+		assertFalse(hits.removeQueuedAt(5));
 	}
 
 	@Test

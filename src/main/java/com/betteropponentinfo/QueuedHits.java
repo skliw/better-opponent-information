@@ -206,6 +206,27 @@ class QueuedHits
 		}
 	}
 
+	/**
+	 * Forget the attacks queued on this tick, on every opponent: they turned out to be an area attack, whose one XP
+	 * drop covers every target hit.
+	 *
+	 * @return true if any were removed
+	 */
+	boolean removeQueuedAt(int tick)
+	{
+		boolean removed = false;
+		for (java.util.Iterator<Deque<Entry>> it = entries.values().iterator(); it.hasNext(); )
+		{
+			Deque<Entry> queue = it.next();
+			removed |= queue.removeIf(entry -> entry.queuedTick == tick);
+			if (queue.isEmpty())
+			{
+				it.remove();
+			}
+		}
+		return removed;
+	}
+
 	void remove(Object key)
 	{
 		entries.remove(key);
