@@ -419,3 +419,14 @@ The My nameplate card is now **Player nameplates**, with **Me** and **Other play
 3. When your NPC dies, it shows no game bar copy (only the nameplate's death behaviour).
 4. Untick the setting: the other player's NPC shows no bar at all.
 5. Turn NPC nameplates off: every NPC shows the game's bar, whatever the setting.
+
+## 30. Keep clear of overhead icons
+
+1. NPC nameplates on, anchored to the game's HP bar, with HP text above the bar (the default style). Fight an NPC that
+   shows a protection prayer icon (for example a demonic gorilla) or use one of your own with My nameplate on.
+2. The nameplate's text doesn't cover the icon: the nameplate sits a little lower (or above the icons if that's the
+   smaller move).
+3. Turn a protection prayer on and off on yourself: your nameplate moves clear, then back.
+4. Skulled with a prayer on (two icons): still clear.
+5. Untick **Keep clear of overhead icons** (NPC nameplates or Player nameplates card): nameplates stay put again.
+6. Feet or Middle of body anchors don't move.

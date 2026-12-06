@@ -39,6 +39,9 @@ class NameplateOverlay extends Overlay
 	private static final int HP_BAR_HEIGHT = 15;
 	private static final int HEAD_HEIGHT = 40;
 	private static final int STACK_GAP = 2;
+	// The game draws overhead icons (protection prayers, skulls) in a column just above its HP bar. These are estimates.
+	private static final int ICON_SIZE = 25;
+	private static final int ICON_GAP = 5;
 
 	private final BetterOpponentInfoPlugin plugin;
 	private final BetterOpponentInfoConfig config;
@@ -609,6 +612,10 @@ class NameplateOverlay extends Overlay
 				break;
 		}
 		y -= frame.offset;
+		if (frame.clearIcons)
+		{
+			y = clearOfIcons(actor, local, point, anchor, y, barHeight, above, below);
+		}
 		y -= plate.row * (barHeight + above + below + STACK_GAP);
 
 		Composite before = graphics.getComposite();
@@ -631,6 +638,75 @@ class NameplateOverlay extends Overlay
 	/**
 	 * Settings read once per frame, and the text rows each appearance needs above and below its bar.
 	 */
+	/**
+	 * Move a nameplate that would cover the actor's overhead icons just clear of them, up or down, whichever is the
+	 * smaller move. A nameplate with text above it, on the game's HP bar, usually only needs to move down a little.
+	 *
+	 * @return the nameplate's new top
+	 */
+	private int clearOfIcons(Actor actor, LocalPoint local, Point point, NameplateAnchor anchor, int y, int barHeight,
+		int above, int below)
+	{
+		int icons = overheadIcons(actor);
+		if (icons == 0)
+		{
+			return y;
+		}
+		Point bar = anchor == NameplateAnchor.HP_BAR ? point : Perspective.localToCanvas(client, local,
+			actor.getWorldView().getPlane(), actor.getLogicalHeight() + HP_BAR_HEIGHT);
+		if (bar == null)
+		{
+			return y;
+		}
+		int iconBottom = bar.getY() - ICON_GAP;
+		int iconTop = iconBottom - icons * ICON_SIZE;
+		int top = y - above;
+		int bottom = y + barHeight + below;
+		if (top >= iconBottom || bottom <= iconTop)
+		{
+			return y;
+		}
+		int down = iconBottom - top;
+		int up = bottom - iconTop;
+		return down <= up ? y + down : y - up;
+	}
+
+	/**
+	 * @return how many overhead icons the game is drawing over this actor: a prayer and a skull for players, and
+	 * any NPC overhead icons
+	 */
+	private static int overheadIcons(Actor actor)
+	{
+		int count = 0;
+		if (actor instanceof Player)
+		{
+			Player player = (Player) actor;
+			if (player.getOverheadIcon() != null)
+			{
+				count++;
+			}
+			if (player.getSkullIcon() >= 0)
+			{
+				count++;
+			}
+		}
+		else if (actor instanceof NPC)
+		{
+			short[] sprites = ((NPC) actor).getOverheadSpriteIds();
+			if (sprites != null)
+			{
+				for (short sprite : sprites)
+				{
+					if (sprite >= 0)
+					{
+						count++;
+					}
+				}
+			}
+		}
+		return count;
+	}
+
 	private final class Frame
 	{
 		final int width;
@@ -639,6 +715,7 @@ class NameplateOverlay extends Overlay
 		final NameplateAnchor anchor;
 		final boolean autoSize;
 		final boolean stack = config.nameplateStack();
+		final boolean clearIcons = config.nameplateClearIcons();
 
 		/**
 		 * @param self the player's own nameplate, which can have its own position and size

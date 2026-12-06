@@ -612,6 +612,13 @@ public interface BetterOpponentInfoConfig extends Config
 		return true;
 	}
 
+	@ConfigItem(keyName = "nameplateClearIcons", name = "Keep clear of overhead icons",
+		description = "Move a nameplate that would cover a protection prayer or skull icon", hidden = true)
+	default boolean nameplateClearIcons()
+	{
+		return true;
+	}
+
 	@ConfigItem(keyName = NAMEPLATE_STYLE_KEY, name = "Nameplate style", description = "JSON", hidden = true)
 	default String nameplateStyle()
 	{

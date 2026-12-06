@@ -121,6 +121,7 @@ class SettingsTransfer
 		KEYS.put("nameplateWidth", Integer.class);
 		KEYS.put("nameplateHeight", Integer.class);
 		KEYS.put("nameplateStack", Boolean.class);
+		KEYS.put("nameplateClearIcons", Boolean.class);
 		KEYS.put("nameplateAutoSize", Boolean.class);
 		KEYS.put("growToFit", Boolean.class);
 		KEYS.put("barDeath", DeathMode.class);

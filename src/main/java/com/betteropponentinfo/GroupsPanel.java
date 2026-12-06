@@ -69,7 +69,7 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 		"lookupPlayerHp", BetterOpponentInfoConfig.BAR_ALLOW_KEY, BetterOpponentInfoConfig.BAR_DENY_KEY,
 		"nameplates", "nameplateShowFor", BetterOpponentInfoConfig.NAMEPLATE_ALLOW_KEY, BetterOpponentInfoConfig.NAMEPLATE_DENY_KEY,
 		"nameplateHideFull", "nameplateDeath", "nameplateFadeMs", "nameplateSelf", "hideGameHpBars", "nameplateAnchor", "nameplateOffset", "nameplateWidth", "nameplateHeight",
-		"nameplateStack", "nameplateAutoSize", "nameplateHover", "keepMyGameHpBar", "keepPlayersGameHpBars", "keepNpcGameHpBars", "growToFit", "shrinkText", "barDeath", "barFadeMs", BetterOpponentInfoConfig.NAMEPLATE_STYLE_KEY,
+		"nameplateStack", "nameplateClearIcons", "nameplateAutoSize", "nameplateHover", "keepMyGameHpBar", "keepPlayersGameHpBars", "keepNpcGameHpBars", "growToFit", "shrinkText", "barDeath", "barFadeMs", BetterOpponentInfoConfig.NAMEPLATE_STYLE_KEY,
 		BetterOpponentInfoConfig.SELF_STYLE_KEY, "nameplateSelfShow", "nameplateSelfOwnSize", "nameplateSelfAnchor", "nameplateSelfOffset",
 		"nameplateSelfWidth", "nameplateSelfHeight", "nameplateSelfAutoSize", "playerNameplates", "nameplateOthers",
 		BetterOpponentInfoConfig.OTHERS_STYLE_KEY));
@@ -678,6 +678,9 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 				+ "Width and Height become the smallest size.</html>"));
 			body.add(checkRow("Stack on shared tiles", config.nameplateStack(), v -> setConfig("nameplateStack", v),
 				"When NPCs stand on the same tile, put their nameplates above each other instead of on top"));
+			body.add(checkRow("Keep clear of overhead icons", config.nameplateClearIcons(),
+				v -> setConfig("nameplateClearIcons", v),
+				"<html>Move a nameplate up or down, whichever is less, when it would cover a protection prayer<br>or skull icon. Applies to NPC and player nameplates.</html>"));
 
 			body.add(PanelComponents.heading("Game HP bars"));
 			body.add(checkRow("Hide the game's HP bars", config.hideGameHpBars(), v -> setConfig("hideGameHpBars", v),
@@ -775,6 +778,9 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 				"Make player nameplates wider or taller when their text wouldn't fit. Width and Height become the smallest"
 					+ " size."));
 			body.add(smallNote("These apply when Own position and size is on, to yours and other players'."));
+			body.add(checkRow("Keep clear of overhead icons", config.nameplateClearIcons(),
+				v -> setConfig("nameplateClearIcons", v),
+				"<html>Move a nameplate up or down, whichever is less, when it would cover a protection prayer<br>or skull icon. Applies to NPC and player nameplates.</html>"));
 
 			body.add(collapsible(styleTitle("Style for me", plugin.getSelfNameplateOverrides()), SELF_ID + ":style",
 				new OverridesEditor(plugin.getSelfNameplateOverrides(),
