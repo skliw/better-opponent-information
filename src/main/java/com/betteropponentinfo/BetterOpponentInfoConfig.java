@@ -519,6 +519,13 @@ public interface BetterOpponentInfoConfig extends Config
 		return true;
 	}
 
+	@ConfigItem(keyName = "keepNpcGameHpBars", name = "Keep game HP bars on other NPCs",
+		description = "While the game's HP bars are hidden, NPCs without a nameplate still show the game's bar", hidden = true)
+	default boolean keepNpcGameHpBars()
+	{
+		return true;
+	}
+
 	@ConfigItem(keyName = "nameplateHover", name = "Also show on hover",
 		description = "Show the nameplate of the attackable NPC under the mouse", hidden = true)
 	default boolean nameplateHover()

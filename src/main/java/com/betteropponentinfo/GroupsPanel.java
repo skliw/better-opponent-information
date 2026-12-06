@@ -69,7 +69,7 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 		"lookupPlayerHp", BetterOpponentInfoConfig.BAR_ALLOW_KEY, BetterOpponentInfoConfig.BAR_DENY_KEY,
 		"nameplates", "nameplateShowFor", BetterOpponentInfoConfig.NAMEPLATE_ALLOW_KEY, BetterOpponentInfoConfig.NAMEPLATE_DENY_KEY,
 		"nameplateHideFull", "nameplateDeath", "nameplateFadeMs", "nameplateSelf", "hideGameHpBars", "nameplateAnchor", "nameplateOffset", "nameplateWidth", "nameplateHeight",
-		"nameplateStack", "nameplateAutoSize", "nameplateHover", "keepMyGameHpBar", "keepPlayersGameHpBars", "growToFit", "shrinkText", "barDeath", "barFadeMs", BetterOpponentInfoConfig.NAMEPLATE_STYLE_KEY,
+		"nameplateStack", "nameplateAutoSize", "nameplateHover", "keepMyGameHpBar", "keepPlayersGameHpBars", "keepNpcGameHpBars", "growToFit", "shrinkText", "barDeath", "barFadeMs", BetterOpponentInfoConfig.NAMEPLATE_STYLE_KEY,
 		BetterOpponentInfoConfig.SELF_STYLE_KEY, "nameplateSelfShow", "nameplateSelfOwnSize", "nameplateSelfAnchor", "nameplateSelfOffset",
 		"nameplateSelfWidth", "nameplateSelfHeight", "nameplateSelfAutoSize", "playerNameplates", "nameplateOthers",
 		BetterOpponentInfoConfig.OTHERS_STYLE_KEY));
@@ -684,6 +684,10 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 				"<html>Hide the game's own overhead health bars while NPC or player nameplates are on.<br>The game can"
 				+ " only hide them all at once, so anyone without a nameplate can get a copy of the game's bar instead.<br>Other plugins that restyle health bars (Interface Styles, resource packs)"
 				+ " may clash.</html>"));
+			body.add(checkRow("Keep game HP bars on other NPCs", config.keepNpcGameHpBars(),
+				v -> setConfig("keepNpcGameHpBars", v),
+				"<html>NPCs that don't get a nameplate, such as ones other players are fighting,<br>still show a copy of"
+				+ " the game's HP bar while the game's bars are hidden.</html>"));
 			body.add(smallNote("Game HP bars over you and other players are set in the Player nameplates card. With NPC"
 				+ " nameplates off, NPCs keep a copy of the game's bar."));
 

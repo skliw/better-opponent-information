@@ -127,6 +127,7 @@ class NameplateOverlay extends Overlay
 		GroupAssigner.Index groups = plugin.getGroupIndex();
 		NPC hovered = config.nameplateHover() ? hoveredNpc() : null;
 		List<Plate> plates = new ArrayList<>();
+		Set<NPC> shownNpcs = new HashSet<>();
 
 		for (Map.Entry<NPC, State> entry : npcs.entrySet())
 		{
@@ -178,6 +179,7 @@ class NameplateOverlay extends Overlay
 				continue;
 			}
 			plates.add(new Plate(frame, npc, bar, plugin.getNameplateAppearance(group), alpha, npc == hovered, npc.getIndex()));
+			shownNpcs.add(npc);
 		}
 
 		Frame playerFrame = config.nameplateSelfOwnSize() ? new Frame(true) : frame;
@@ -207,7 +209,7 @@ class NameplateOverlay extends Overlay
 			addOtherPlayers(plates, shownPlayers, playerFrame, local);
 		}
 
-		drawGameBarCopies(graphics, local, shownPlayers);
+		drawGameBarCopies(graphics, local, shownPlayers, shownNpcs);
 		drawPlates(graphics, frame, plates);
 		return null;
 	}
@@ -341,7 +343,7 @@ class NameplateOverlay extends Overlay
 	 * other players if those settings are on, and over everyone else when only My nameplate is on.
 	 * They show only while the game itself would show the bar.
 	 */
-	private void drawGameBarCopies(Graphics2D graphics, Player local, Set<Player> shownPlayers)
+	private void drawGameBarCopies(Graphics2D graphics, Player local, Set<Player> shownPlayers, Set<NPC> shownNpcs)
 	{
 		if (!gameHealthBars.isHidden())
 		{
@@ -363,11 +365,17 @@ class NameplateOverlay extends Overlay
 				}
 			}
 		}
-		if (!npcPlates)
+		// NPCs without a nameplate, such as ones other players are fighting, keep the game's look too
+		boolean keepNpcs = !npcPlates || config.keepNpcGameHpBars();
+		if (keepNpcs)
 		{
-			for (NPC npc : npcs.keySet())
+			for (Map.Entry<NPC, State> entry : npcs.entrySet())
 			{
-				drawGameBar(graphics, npc);
+				NPC npc = entry.getKey();
+				if (!npcPlates || (!shownNpcs.contains(npc) && !entry.getValue().dead))
+				{
+					drawGameBar(graphics, npc);
+				}
 			}
 		}
 	}

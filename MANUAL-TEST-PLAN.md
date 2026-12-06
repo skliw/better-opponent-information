@@ -411,3 +411,11 @@ The My nameplate card is now **Player nameplates**, with **Me** and **Other play
 - [ ] **Style for other players** changes only their nameplates. Position and size apply to yours and theirs.
 - [ ] Turn **Player nameplates** off in Features: no nameplate on you or others; NPC nameplates unaffected.
 - [ ] Export, then import: Show for and the other players' style come back.
+
+## 29. Game HP bars on other NPCs
+
+1. Turn on NPC nameplates and "Hide the game's HP bars". Leave "Keep game HP bars on other NPCs" ticked (the default).
+2. Fight an NPC next to another player fighting their own. Yours gets a nameplate; theirs shows the game's normal bar, the right width.
+3. When your NPC dies, it shows no game bar copy (only the nameplate's death behaviour).
+4. Untick the setting: the other player's NPC shows no bar at all.
+5. Turn NPC nameplates off: every NPC shows the game's bar, whatever the setting.
