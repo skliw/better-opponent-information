@@ -186,6 +186,9 @@ public class SettingsTransferTest
 			+ "\"nameplateOthersStyle\":{\"healthColor\":\"#FF0000FF\"}}");
 		assertEquals(OtherPlayersMode.PARTY, others.settings.get("nameplateOthers"));
 		assertEquals(Integer.valueOf(Color.BLUE.getRGB()), others.othersStyle.getHealthColor());
+		assertNull(parsed.barsStyle);
+		SettingsTransfer.Parsed bars = parse("{\"format\":\"better-opponent-information\",\"barsStyle\":{\"healthColor\":\"#FFFF0000\"}}");
+		assertEquals(Integer.valueOf(Color.RED.getRGB()), bars.barsStyle.getHealthColor());
 		assertTrue(importError("{\"format\":\"better-opponent-information\",\"nameplateSelfStyle\":5}")
 			.contains("nameplateSelfStyle"));
 	}

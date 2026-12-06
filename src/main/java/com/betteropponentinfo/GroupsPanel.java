@@ -64,12 +64,12 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 	/** Config keys shown in the sidebar: a change from elsewhere (profile switch, import) rebuilds it. */
 	private static final Set<String> PANEL_KEYS = new HashSet<>(Arrays.asList("multiCombat", "trackMode", "sortMode",
 		"maxBars", "layout", "growDirection", "barSpacing", BetterOpponentInfoConfig.BREAKPOINTS_KEY, "textShadow",
-		"breakpointGap", "autoPreview", "partyQueuedDamage", "queuedDamage", BetterOpponentInfoConfig.KEEP_BARS_KEY, "showPlayers",
+		"breakpointGap", "autoPreview", "partyQueuedDamage", "showPartyTargets", "queuedDamage", BetterOpponentInfoConfig.KEEP_BARS_KEY, "showPlayers",
 		"showBars", "replaceBossBar", "shareQueuedDamage",
 		"lookupPlayerHp", BetterOpponentInfoConfig.BAR_ALLOW_KEY, BetterOpponentInfoConfig.BAR_DENY_KEY,
 		"nameplates", "nameplateShowFor", BetterOpponentInfoConfig.NAMEPLATE_ALLOW_KEY, BetterOpponentInfoConfig.NAMEPLATE_DENY_KEY,
 		"nameplateHideFull", "nameplateDeath", "nameplateFadeMs", "nameplateSelf", "hideGameHpBars", "nameplateAnchor", "nameplateOffset", "nameplateWidth", "nameplateHeight",
-		"nameplateStack", "nameplateClearIcons", "nameplateAutoSize", "nameplateHover", "keepMyGameHpBar", "keepPlayersGameHpBars", "keepNpcGameHpBars", "growToFit", "shrinkText", "barDeath", "barFadeMs", BetterOpponentInfoConfig.NAMEPLATE_STYLE_KEY,
+		"nameplateStack", "nameplateClearIcons", "nameplateAutoSize", "nameplateHover", "keepMyGameHpBar", "keepPlayersGameHpBars", "keepNpcGameHpBars", "growToFit", "shrinkText", "barDeath", "barFadeMs", BetterOpponentInfoConfig.NAMEPLATE_STYLE_KEY, BetterOpponentInfoConfig.BARS_STYLE_KEY,
 		BetterOpponentInfoConfig.SELF_STYLE_KEY, "nameplateSelfShow", "nameplateSelfOwnSize", "nameplateSelfAnchor", "nameplateSelfOffset",
 		"nameplateSelfWidth", "nameplateSelfHeight", "nameplateSelfAutoSize", "playerNameplates", "nameplateOthers",
 		BetterOpponentInfoConfig.OTHERS_STYLE_KEY));
@@ -490,7 +490,7 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 			body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
 			body.setOpaque(false);
 
-			body.add(smallNote("The starting look for everything: HP bars, nameplates and groups. Each can change it."));
+			body.add(smallNote("The starting look for everything. The HP bars, NPC nameplates and Player nameplates cards each have their own Style that changes it, and groups build on those."));
 
 			body.add(new OverridesEditor(GlobalSettings.read(configManager), GlobalSettings.factoryAppearance(),
 				GLOBAL_ID, expandedSections, colorPickerManager,
@@ -557,6 +557,8 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 			body.add(checkRow("Queued damage", config.queuedDamage(), v -> setConfig("queuedDamage", v), QUEUED_TIP));
 			body.add(checkRow("Party queued damage", config.partyQueuedDamage(), v -> setConfig("partyQueuedDamage", v),
 				PARTY_TIP));
+			body.add(checkRow("Show what my party is fighting", config.showPartyTargets(),
+				v -> setConfig("showPartyTargets", v), PARTY_TARGETS_TIP));
 
 			defaultWidth = PanelComponents.intSpinner(config.barWidth(), FrameLayout.MIN_BAR_WIDTH,
 				FrameLayout.MAX_BAR_WIDTH, 5, v ->
@@ -626,6 +628,13 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 			body.add(PanelComponents.row("Breakpoint gap", PanelComponents.intSpinner(config.breakpointGap(), 0, 10, 1,
 				v -> setConfig("breakpointGap", v)), "Width of the gap drawn at each breakpoint, in pixels. Groups and bars can"
 				+ " change it in their Breakpoints section."));
+
+			body.add(collapsible(styleTitle("Style", plugin.getBarsOverrides()), DEFAULT_ID + ":style",
+				new OverridesEditor(plugin.getBarsOverrides(), BarAppearance.from(config), DEFAULT_ID, expandedSections,
+					colorPickerManager,
+					change -> editBarsStyle(change, false),
+					change -> editBarsStyle(change, true),
+					true).inheritsFrom("Shared style")));
 			return body;
 		});
 	}
@@ -832,6 +841,25 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 		}
 	}
 
+	private void editBarsStyle(Consumer<BarOverrides> change, boolean refresh)
+	{
+		BarOverrides after = plugin.getBarsOverrides();
+		change.accept(after);
+		selfEditing = true;
+		try
+		{
+			plugin.saveBarsStyle(after);
+		}
+		finally
+		{
+			selfEditing = false;
+		}
+		if (refresh)
+		{
+			rebuild();
+		}
+	}
+
 	private void editNameplateStyle(Consumer<BarOverrides> change, boolean refresh)
 	{
 		BarOverrides after = plugin.getNameplateOverrides();
@@ -947,8 +975,12 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 		+ " shortening it with \"...\" or hiding it.</html>";
 	private static final String QUEUED_TIP = "<html>Show the damage your attack is about to do before the hitsplat"
 		+ " lands, worked out from your XP drop. Single-target attacks only. Its colour is under Style > Colours.</html>";
+	private static final String PARTY_TARGETS_TIP = "<html>Give a bar to NPCs that RuneLite party members near you are"
+		+ " attacking, once the game shows their health.<br>Works whether or not they run this plugin. Needs RuneLite's Party"
+		+ " plugin. Only NPCs, never players.</html>";
 	private static final String PARTY_TIP = "<html>Show queued damage from party members who also run this plugin, on"
-		+ " your world. Needs RuneLite's Party plugin. Colours are under Style > Colours.</html>";
+		+ " your world.<br>"
+		+ "Members without the plugin can't share it: only their own client knows what is still on its way.<br>Needs RuneLite's Party plugin. Colours are under Style > Colours.</html>";
 
 	private static JPanel checkRow(String label, boolean value, Consumer<Boolean> onChange, String tooltip)
 	{
@@ -1253,7 +1285,7 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 
 		private JComponent body(HpGroup group)
 		{
-			BarAppearance global = BarAppearance.from(config);
+			BarAppearance global = BarAppearance.from(config).with(plugin.getBarsOverrides());
 			JPanel body = new JPanel();
 			body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
 			body.setOpaque(false);
@@ -1268,7 +1300,7 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 						{
 							change.accept(g.getDefaults());
 						}
-					}), true).inheritsFrom("Shared style")));
+					}), true).inheritsFrom("the HP bars style")));
 			body.add(collapsible(styleTitle("Nameplate style for this group", group.getNameplateStyle()), groupId + ":nameplate",
 				new OverridesEditor(group.getNameplateStyle(), plugin.getNameplateAppearance(null), groupId + ":np",
 					expandedSections, colorPickerManager,

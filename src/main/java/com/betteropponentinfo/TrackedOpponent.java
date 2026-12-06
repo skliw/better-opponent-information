@@ -20,6 +20,10 @@ class TrackedOpponent
 	private boolean nearby;
 	/** True once an attack has happened between the player and this opponent, so its bar can show. */
 	private boolean attacked;
+	/** True once the player has been part of this fight; false for an opponent tracked only because a party member is fighting it. */
+	private boolean mine;
+	/** A party member is fighting it (only tracked when "Show what my party is fighting" is on). */
+	private boolean partyFighting;
 	// Last overhead health bar seen; the game hides it a few seconds after each hit
 	private int lastRatio = -1;
 	private int lastScale = -1;
@@ -51,6 +55,16 @@ class TrackedOpponent
 	void markAttacked()
 	{
 		attacked = true;
+	}
+
+	void markMine()
+	{
+		mine = true;
+	}
+
+	void markPartyFighting()
+	{
+		partyFighting = true;
 	}
 
 	/**

@@ -44,8 +44,9 @@ Yama: 66, 33
 
 - **Preview** shows sample bars, outlined and named per frame, so you can place and style them outside combat. It
   turns on by itself while the sidebar is open.
-- **One place for styles:** everything visual is in the sidebar: Shared style, the HP bars card, and
-  custom groups. Every setting shows what it inherits, changed settings are marked, and each can be reset.
+- **One place for styles:** everything visual is in the sidebar. Shared style is the starting look; the HP bars, NPC
+  nameplates and Player nameplates cards each have their own Style on top of it, and custom groups build on those. Every
+  setting shows what it inherits, changed settings are marked, and each can be reset.
 - **Share your setup:** Export copies your settings and groups as JSON, Import loads someone else's, and Edit JSON
   lets you change everything as text.
 

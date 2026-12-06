@@ -461,6 +461,11 @@ class NameplateOverlay extends Overlay
 			return false;
 		}
 		TrackedOpponent opponent = tracker.get(npc);
+		if (opponent != null && !opponent.isMine())
+		{
+			// Only a party member is fighting it, which doesn't make it an NPC fighting the player
+			opponent = null;
+		}
 		switch (target)
 		{
 			case ALL:

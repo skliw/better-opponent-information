@@ -30,6 +30,7 @@ public interface BetterOpponentInfoConfig extends Config
 	String NAMEPLATE_STYLE_KEY = "nameplateStyle";
 	String SELF_STYLE_KEY = "nameplateSelfStyle";
 	String OTHERS_STYLE_KEY = "nameplateOthersStyle";
+	String BARS_STYLE_KEY = "barsStyle";
 	/** Old party colour mode (Per member / One color); now a party colour set means one colour. */
 	String OLD_PARTY_COLORS_KEY = "partyColors";
 
@@ -175,6 +176,13 @@ public interface BetterOpponentInfoConfig extends Config
 	default boolean partyQueuedDamage()
 	{
 		return true;
+	}
+
+	@ConfigItem(keyName = "showPartyTargets", name = "Show what my party is fighting", description = "Give a bar to NPCs"
+		+ " that RuneLite party members are fighting", hidden = true)
+	default boolean showPartyTargets()
+	{
+		return false;
 	}
 
 	@ConfigItem(keyName = "multiCombat", name = "Multi Opponent Information",
@@ -621,6 +629,12 @@ public interface BetterOpponentInfoConfig extends Config
 
 	@ConfigItem(keyName = NAMEPLATE_STYLE_KEY, name = "Nameplate style", description = "JSON", hidden = true)
 	default String nameplateStyle()
+	{
+		return "";
+	}
+
+	@ConfigItem(keyName = BARS_STYLE_KEY, name = "HP bars style", description = "JSON", hidden = true)
+	default String barsStyle()
 	{
 		return "";
 	}

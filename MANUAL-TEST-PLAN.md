@@ -430,3 +430,25 @@ The My nameplate card is now **Player nameplates**, with **Me** and **Other play
 4. Skulled with a prayer on (two icons): still clear.
 5. Untick **Keep clear of overhead icons** (NPC nameplates or Player nameplates card): nameplates stay put again.
 6. Feet or Middle of body anchors don't move.
+
+## 31. Show what my party is fighting
+
+1. Join a RuneLite party with someone near you. They don't need this plugin.
+2. In the HP bars card, tick **Show what my party is fighting** (off by default) and turn on Multi Opponent Information.
+3. They attack an NPC you aren't fighting: it gets a bar once its health shows. It stays while they keep fighting and
+   goes after Keep bars for.
+4. With "Show bars for" set to Opponents I hit or Opponents attacking me, their NPC still gets a bar.
+5. NPC nameplates on "Fighting me": their NPC does not get a nameplate just because they're fighting it.
+6. Untick the option: no new bars for their fights.
+7. In PvP areas, party members' player opponents never get bars from this.
+8. Party queued damage (a member running this plugin with sharing on): their damage shows on your bar in their colour.
+
+## 32. HP bars style
+
+1. Open the HP bars card: it ends with a collapsible **Style** ("N settings set here" once changed).
+2. Change the health colour there: HP bars change; NPC and player nameplates don't.
+3. Change the health colour in Shared style: HP bars keep the HP bars colour; nameplates without their own colour change.
+4. A custom group's "Style for all bars in this group" starts from the HP bars style (says so in its inherit note), and
+   its bars follow HP bars style changes it doesn't set itself.
+5. Reset all in the HP bars Style: bars follow Shared style again.
+6. Export, then import: the HP bars style comes back. Importing a file without one clears it.

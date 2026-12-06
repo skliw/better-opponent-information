@@ -107,6 +107,19 @@ public class GroupAssignerTest
 		assertEquals(3, GroupAssigner.selectDefault(bars, true, TrackMode.BOTH, SortMode.MOST_RECENT, 10).size());
 		assertEquals(2, GroupAssigner.selectDefault(bars, true, TrackMode.BOTH, SortMode.MOST_RECENT, 2).size());
 	}
+
+	@Test
+	public void partyFightsPassEveryTrackMode()
+	{
+		List<BarData> bars = Arrays.asList(BarData.builder().name("Party").partyFighting(true).build(),
+			BarData.builder().name("Idle").build());
+		for (TrackMode mode : new TrackMode[]{TrackMode.HIT, TrackMode.ATTACKING_ME})
+		{
+			List<PlacedBar> placed = GroupAssigner.selectDefault(bars, true, mode, SortMode.MOST_RECENT, 10);
+			assertEquals(1, placed.size());
+			assertEquals("Party", placed.get(0).getBar().getName());
+		}
+	}
 	private static GroupMember rule(MemberMatch match, String text)
 	{
 		GroupMember member = new GroupMember();

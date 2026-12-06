@@ -22,6 +22,7 @@ import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.NPC;
 import net.runelite.api.GameState;
+import net.runelite.api.Player;
 import net.runelite.api.ScriptID;
 import net.runelite.api.events.AnimationChanged;
 import net.runelite.api.events.BeforeRender;
@@ -150,6 +151,12 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 	// Changes identity whenever the nameplate lists change, so cached decisions are dropped
 	@Getter(AccessLevel.PACKAGE)
 	private volatile Object nameplateLists = new Object();
+
+	// HP bars style: the HP bars card's own overrides on top of the global appearance. Groups build on it.
+	private volatile BarOverrides barsOverrides = new BarOverrides();
+	private BarAppearance barsAppearance;
+	private BarAppearance barsAppearanceBase;
+	private BarOverrides barsAppearanceOverrides;
 
 	// Nameplate style: its own overrides on top of the nameplate preset and the global appearance
 	private volatile BarOverrides nameplateOverrides = new BarOverrides();
@@ -346,6 +353,7 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 		partyQueuedDamage.setSharing(config.shareQueuedDamage());
 		clientThread.invoke(this::updateGameHealthBars);
 		if (BetterOpponentInfoConfig.NAMEPLATE_STYLE_KEY.equals(event.getKey())
+			|| BetterOpponentInfoConfig.BARS_STYLE_KEY.equals(event.getKey())
 			|| BetterOpponentInfoConfig.SELF_STYLE_KEY.equals(event.getKey())
 			|| BetterOpponentInfoConfig.OTHERS_STYLE_KEY.equals(event.getKey()))
 		{
@@ -459,7 +467,32 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 		tracker.onGameTick(GroupAssigner.secondsToTicks(keepSeconds));
 		queuedDamage.onGameTick();
 		partyQueuedDamage.onGameTick();
+		if (config.showPartyTargets())
+		{
+			trackPartyTargets();
+		}
 		recordRecent();
+	}
+
+	/**
+	 * Track the NPCs nearby party members are attacking, so they get bars too. This works whether or not they run this
+	 * plugin: it only looks at what their character is interacting with, which the game shows everyone.
+	 */
+	private void trackPartyTargets()
+	{
+		Player local = client.getLocalPlayer();
+		if (local == null || client.getTopLevelWorldView() == null || !partyQueuedDamage.isInParty())
+		{
+			return;
+		}
+		for (Player player : client.getTopLevelWorldView().players())
+		{
+			if (player != null && player != local && player.getInteracting() instanceof NPC
+				&& partyQueuedDamage.isMember(player.getName()))
+			{
+				tracker.onPartyFighting((NPC) player.getInteracting());
+			}
+		}
 	}
 
 	/**
@@ -565,7 +598,13 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 	public void onQueuedHitUpdate(QueuedHitUpdate update)
 	{
 		// Party messages can arrive off the client thread
-		clientThread.invokeLater(() -> partyQueuedDamage.onUpdate(update));
+		clientThread.invokeLater(() ->
+		{
+			if (partyQueuedDamage.onUpdate(update) && config.showPartyTargets() && client.getTopLevelWorldView() != null)
+			{
+				tracker.onPartyFighting(client.getTopLevelWorldView().npcs().byIndex(update.getNpcIndex()));
+			}
+		});
 	}
 
 	@Subscribe
@@ -746,13 +785,13 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 	// Appearance
 
 	/**
-	 * @return the appearance for a bar in a custom group: its own overrides, then the group's, then global.
+	 * @return the appearance for a bar in a custom group: its own overrides, then the group's, then the HP bars card's.
 	 * Only called from the client thread.
 	 */
 	BarAppearance getAppearance(HpGroup group, GroupMember member)
 	{
 		List<HpGroup> groups = groupStore.getGroups();
-		BarAppearance base = appearance;
+		BarAppearance base = getBarsAppearance();
 		if (groups != appearanceGroups || base != appearanceBase)
 		{
 			appearanceCache.clear();
@@ -839,6 +878,7 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 		nameplateOverrides = parseNameplateStyle(gson, config.nameplateStyle());
 		selfOverrides = parseNameplateStyle(gson, config.nameplateSelfStyle());
 		othersOverrides = parseNameplateStyle(gson, config.nameplateOthersStyle());
+		barsOverrides = parseNameplateStyle(gson, config.barsStyle());
 	}
 
 	/**
@@ -860,6 +900,39 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 			log.debug("Could not read the nameplate style", e);
 			return new BarOverrides();
 		}
+	}
+
+	/**
+	 * @return a copy of the HP bars card's style, for the panel to edit
+	 */
+	BarOverrides getBarsOverrides()
+	{
+		return barsOverrides.copy();
+	}
+
+	/**
+	 * Save the HP bars card's style; no overrides clears it.
+	 */
+	void saveBarsStyle(BarOverrides style)
+	{
+		saveStyle(BetterOpponentInfoConfig.BARS_STYLE_KEY, style);
+	}
+
+	/**
+	 * @return the appearance of bars in the HP bars card: global settings, then the card's own style. Groups start
+	 * from this too.
+	 */
+	BarAppearance getBarsAppearance()
+	{
+		BarAppearance base = appearance;
+		BarOverrides overrides = barsOverrides;
+		if (base != barsAppearanceBase || overrides != barsAppearanceOverrides)
+		{
+			barsAppearanceBase = base;
+			barsAppearanceOverrides = overrides;
+			barsAppearance = base.with(overrides);
+		}
+		return barsAppearance;
 	}
 
 	/**

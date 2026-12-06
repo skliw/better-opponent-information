@@ -199,6 +199,21 @@ class OpponentTracker
 		}
 	}
 
+	/**
+	 * A party member is fighting this NPC: their character is attacking it, or their plugin shared damage on it. It gets
+	 * a bar like the player's own opponents, once the game shows its health. Only NPCs, never players.
+	 */
+	void onPartyFighting(NPC npc)
+	{
+		if (npc == null || !isAttackable(npc))
+		{
+			return;
+		}
+		TrackedOpponent opponent = opponents.computeIfAbsent(npc, a -> new TrackedOpponent(a, tickCount));
+		opponent.markPartyFighting();
+		opponent.engage(tickCount);
+	}
+
 	void onDespawn(Actor actor)
 	{
 		opponents.remove(actor);
@@ -223,7 +238,9 @@ class OpponentTracker
 
 	private TrackedOpponent track(Actor actor)
 	{
-		return opponents.computeIfAbsent(actor, a -> new TrackedOpponent(a, tickCount));
+		TrackedOpponent opponent = opponents.computeIfAbsent(actor, a -> new TrackedOpponent(a, tickCount));
+		opponent.markMine();
+		return opponent;
 	}
 
 	private boolean isBoss(Actor actor)

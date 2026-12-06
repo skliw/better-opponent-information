@@ -115,7 +115,7 @@ class DefaultGroupOverlay extends HpGroupOverlay
 	List<FrameLayout.SlotSpec> reservedSlots(Graphics2D graphics)
 	{
 		int slots = config.multiCombat() ? config.maxBars() : 1;
-		FrameLayout.SlotSpec spec = slotSpec(graphics, null, plugin.getAppearance());
+		FrameLayout.SlotSpec spec = slotSpec(graphics, null, plugin.getBarsAppearance());
 		return Collections.nCopies(slots, spec);
 	}
 
@@ -138,6 +138,6 @@ class DefaultGroupOverlay extends HpGroupOverlay
 	@Override
 	BarAppearance appearance(PlacedBar bar)
 	{
-		return plugin.getAppearance();
+		return plugin.getBarsAppearance();
 	}
 }

@@ -201,6 +201,6 @@ class CustomGroupOverlay extends HpGroupOverlay
 	BarAppearance appearance(PlacedBar bar)
 	{
 		HpGroup group = group();
-		return group != null ? plugin.getAppearance(group, bar.getMember()) : plugin.getAppearance();
+		return group != null ? plugin.getAppearance(group, bar.getMember()) : plugin.getBarsAppearance();
 	}
 }

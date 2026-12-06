@@ -197,6 +197,7 @@ class BarDataBuilder
 			.hitpointsKnown(known)
 			.boss(false)
 			.target(tracker.isCurrentTarget(npc))
+			.partyFighting(opponent.isPartyFighting())
 			.engaged(opponent.isHitByMe())
 			.attackingMe(tracker.isAttackingMe(opponent))
 			.queuedDamage(queuedDamage.getQueued(opponent.getActor()))

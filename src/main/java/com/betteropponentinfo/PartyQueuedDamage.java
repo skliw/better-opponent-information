@@ -95,16 +95,19 @@ class PartyQueuedDamage
 		}
 	}
 
-	void onUpdate(QueuedHitUpdate update)
+	/**
+	 * @return true if this was another member's damage on an NPC on this world, still on its way
+	 */
+	boolean onUpdate(QueuedHitUpdate update)
 	{
 		PartyMember local = partyService.getLocalMember();
 		if (local != null && local.getMemberId() == update.getMemberId())
 		{
-			return;
+			return false;
 		}
 		if (update.getWorld() != client.getWorld())
 		{
-			return;
+			return false;
 		}
 		Map<Integer, Remote> member = received.computeIfAbsent(update.getMemberId(), id -> new HashMap<>());
 		if (update.getDamage() <= 0)
@@ -116,6 +119,7 @@ class PartyQueuedDamage
 			member.put(update.getNpcIndex(), new Remote(update.getDamage(), client.getTickCount()));
 			slots.computeIfAbsent(update.getMemberId(), id -> slots.size());
 		}
+		return update.getDamage() > 0;
 	}
 
 	/**
@@ -169,6 +173,11 @@ class PartyQueuedDamage
 			}
 		}
 		return parts;
+	}
+
+	boolean isInParty()
+	{
+		return partyService.isInParty();
 	}
 
 	/**

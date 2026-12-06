@@ -247,9 +247,9 @@ final class GroupAssigner
 		switch (mode)
 		{
 			case HIT:
-				return bar.isEngaged();
+				return bar.isEngaged() || bar.isPartyFighting();
 			case ATTACKING_ME:
-				return bar.isAttackingMe();
+				return bar.isAttackingMe() || bar.isPartyFighting();
 			default:
 				return true;
 		}

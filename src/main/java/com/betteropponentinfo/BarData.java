@@ -30,6 +30,8 @@ class BarData
 	boolean target;
 	/** The player has hit this opponent. */
 	boolean engaged;
+	/** A party member is fighting this opponent. */
+	boolean partyFighting;
 	/** This opponent is attacking the player. Never set for bosses (the hub does not allow boss focus info). */
 	boolean attackingMe;
 	/** Tick this opponent was first fought. */
