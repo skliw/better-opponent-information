@@ -8,9 +8,11 @@ import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import net.runelite.api.Actor;
 import net.runelite.api.Client;
@@ -110,9 +112,10 @@ class NameplateOverlay extends Overlay
 	@Override
 	public Dimension render(Graphics2D graphics)
 	{
-		// NPC nameplates and the player's own nameplate are switched on separately
+		// NPC nameplates and player nameplates are switched on separately
 		boolean npcPlates = config.nameplates();
-		if (!npcPlates && !config.nameplateSelf())
+		boolean playerPlates = config.playerNameplates();
+		if (!npcPlates && !plugin.playerNameplatesActive())
 		{
 			return null;
 		}
@@ -177,15 +180,16 @@ class NameplateOverlay extends Overlay
 			plates.add(new Plate(frame, npc, bar, plugin.getNameplateAppearance(group), alpha, npc == hovered, npc.getIndex()));
 		}
 
+		Frame playerFrame = config.nameplateSelfOwnSize() ? new Frame(true) : frame;
 		Player local = client.getLocalPlayer();
 		if (local != null)
 		{
-			if (config.nameplateSelf())
+			if (playerPlates && config.nameplateSelf())
 			{
 				BarData self = selfBar(local);
 				if (plugin.isPreview() || showsSelf(local, self))
 				{
-					plates.add(new Plate(config.nameplateSelfOwnSize() ? new Frame(true) : frame, local, self,
+					plates.add(new Plate(playerFrame, local, self,
 						plugin.getSelfNameplateAppearance(), 1, false, Integer.MAX_VALUE));
 				}
 			}
@@ -197,7 +201,13 @@ class NameplateOverlay extends Overlay
 			}
 		}
 
-		drawGameBarCopies(graphics, local);
+		Set<Player> shownPlayers = new HashSet<>();
+		if (playerPlates && config.nameplateOthers() != OtherPlayersMode.OFF && client.getTopLevelWorldView() != null)
+		{
+			addOtherPlayers(plates, shownPlayers, playerFrame, local);
+		}
+
+		drawGameBarCopies(graphics, local, shownPlayers);
 		drawPlates(graphics, frame, plates);
 		return null;
 	}
@@ -287,38 +297,82 @@ class NameplateOverlay extends Overlay
 	}
 
 	/**
-	 * While the game's health bars are hidden, draws copies of them, from the game's own images, over the player and
-	 * other players if those settings are on. They show only while the game itself would show the bar.
+	 * Nameplates over other players, while the game shows their health bar. Only what that bar shows is known, a share
+	 * of their health, and their combat level is never shown. Where players can be attacked, only party members get one,
+	 * so nameplates never help pick out targets.
 	 */
-	private void drawGameBarCopies(Graphics2D graphics, Player local)
+	private void addOtherPlayers(List<Plate> plates, Set<Player> shown, Frame playerFrame, Player local)
+	{
+		OtherPlayersMode mode = config.nameplateOthers();
+		boolean partyOnly = mode == OtherPlayersMode.PARTY || tracker.canAttackPlayers();
+		BarAppearance appearance = plugin.getOthersNameplateAppearance();
+		for (Player player : client.getTopLevelWorldView().players())
+		{
+			if (player == null || player == local)
+			{
+				continue;
+			}
+			int ratio = player.getHealthRatio();
+			int scale = player.getHealthScale();
+			if (ratio < 0 || scale <= 0)
+			{
+				continue;
+			}
+			String name = BarDataBuilder.playerName(player);
+			if (partyOnly && !plugin.isPartyMember(name))
+			{
+				continue;
+			}
+			BarData bar = BarData.builder()
+				.key(player)
+				.name(name)
+				.currentHp(ratio)
+				.maxHp(scale)
+				.hitpointsKnown(false)
+				.player(true)
+				.build();
+			plates.add(new Plate(playerFrame, player, bar, appearance, 1, false, Integer.MAX_VALUE - 1));
+			shown.add(player);
+		}
+	}
+
+	/**
+	 * While the game's health bars are hidden, draws copies of them, from the game's own images: over the player and
+	 * other players if those settings are on, and over everyone else when only My nameplate is on.
+	 * They show only while the game itself would show the bar.
+	 */
+	private void drawGameBarCopies(Graphics2D graphics, Player local, Set<Player> shownPlayers)
 	{
 		if (!gameHealthBars.isHidden())
 		{
 			return;
 		}
-		BufferedImage front = gameHealthBars.getPlayerFront();
-		BufferedImage back = gameHealthBars.getPlayerBack();
-		if (front == null || back == null)
+		boolean npcPlates = config.nameplates();
+		if (local != null && config.keepMyGameHpBar() && !(config.playerNameplates() && config.nameplateSelf()))
 		{
-			return;
+			drawGameBar(graphics, local);
 		}
-		if (local != null && config.keepMyGameHpBar() && !config.nameplateSelf())
-		{
-			drawGameBar(graphics, local, front, back);
-		}
-		if (config.keepPlayersGameHpBars() && client.getTopLevelWorldView() != null)
+		// With NPC nameplates off, everyone without a nameplate keeps the game's look
+		if ((config.keepPlayersGameHpBars() || !npcPlates) && client.getTopLevelWorldView() != null)
 		{
 			for (Player player : client.getTopLevelWorldView().players())
 			{
-				if (player != null && player != local)
+				if (player != null && player != local && !shownPlayers.contains(player))
 				{
-					drawGameBar(graphics, player, front, back);
+					drawGameBar(graphics, player);
 				}
+			}
+		}
+		if (!npcPlates)
+		{
+			for (NPC npc : npcs.keySet())
+			{
+				drawGameBar(graphics, npc);
 			}
 		}
 	}
 
-	private void drawGameBar(Graphics2D graphics, Actor actor, BufferedImage front, BufferedImage back)
+	private void drawGameBar(Graphics2D graphics, Actor actor)
 	{
 		int ratio = actor.getHealthRatio();
 		int scale = actor.getHealthScale();
@@ -327,6 +381,13 @@ class NameplateOverlay extends Overlay
 		{
 			return;
 		}
+		GameHealthBars.BarImages images = gameHealthBars.imagesFor(actor instanceof Player ? 30 : scale);
+		if (images == null)
+		{
+			return;
+		}
+		BufferedImage front = images.front;
+		BufferedImage back = images.back;
 		Point point = Perspective.localToCanvas(client, local, actor.getWorldView().getPlane(),
 			actor.getLogicalHeight() + HP_BAR_HEIGHT);
 		if (point == null)

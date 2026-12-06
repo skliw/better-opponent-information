@@ -182,6 +182,10 @@ public class SettingsTransferTest
 		assertEquals(SelfNameplateMode.DAMAGED, self.settings.get("nameplateSelfShow"));
 		assertEquals(Integer.valueOf(Color.GREEN.getRGB()), self.selfStyle.getHealthColor());
 		assertNull(parsed.selfStyle);
+		SettingsTransfer.Parsed others = parse("{\"format\":\"better-opponent-information\",\"settings\":{\"nameplateOthers\":\"PARTY\"},"
+			+ "\"nameplateOthersStyle\":{\"healthColor\":\"#FF0000FF\"}}");
+		assertEquals(OtherPlayersMode.PARTY, others.settings.get("nameplateOthers"));
+		assertEquals(Integer.valueOf(Color.BLUE.getRGB()), others.othersStyle.getHealthColor());
 		assertTrue(importError("{\"format\":\"better-opponent-information\",\"nameplateSelfStyle\":5}")
 			.contains("nameplateSelfStyle"));
 	}
@@ -207,6 +211,16 @@ public class SettingsTransferTest
 		assertEquals(style, BetterOpponentInfoPlugin.parseNameplateStyle(gson, gson.toJson(style)));
 		assertTrue(BetterOpponentInfoPlugin.parseNameplateStyle(gson, "not json {").isEmpty());
 		assertTrue(BetterOpponentInfoPlugin.parseNameplateStyle(gson, "").isEmpty());
+	}
+
+	@Test
+	public void gameBarWidthFollowsScale()
+	{
+		assertEquals(30, GameHealthBars.widthFor(30));
+		assertEquals(30, GameHealthBars.widthFor(1));
+		assertEquals(100, GameHealthBars.widthFor(100));
+		assertEquals(120, GameHealthBars.widthFor(118));
+		assertEquals(160, GameHealthBars.widthFor(255));
 	}
 
 	@Test

@@ -29,6 +29,7 @@ public interface BetterOpponentInfoConfig extends Config
 	String NAMEPLATE_DENY_KEY = "nameplateDenyList";
 	String NAMEPLATE_STYLE_KEY = "nameplateStyle";
 	String SELF_STYLE_KEY = "nameplateSelfStyle";
+	String OTHERS_STYLE_KEY = "nameplateOthersStyle";
 	/** Old party colour mode (Per member / One color); now a party colour set means one colour. */
 	String OLD_PARTY_COLORS_KEY = "partyColors";
 
@@ -80,10 +81,18 @@ public interface BetterOpponentInfoConfig extends Config
 
 	@ConfigItem(keyName = "nameplates", name = "NPC nameplates",
 		description = "Bars over NPCs in the game world. Set up in the sidebar panel's NPC nameplates card. Your own nameplate"
-			+ " is switched separately, in the My nameplate card.", position = 3)
+			+ " is in the Player nameplates card.", position = 3)
 	default boolean nameplates()
 	{
 		return false;
+	}
+
+	@ConfigItem(keyName = "playerNameplates", name = "Player nameplates",
+		description = "Bars over you and, if you choose, other players. Set up in the sidebar panel's Player nameplates card.",
+		position = 3)
+	default boolean playerNameplates()
+	{
+		return true;
 	}
 
 	@ConfigItem(keyName = "shareQueuedDamage", name = "Share queued damage with party",
@@ -507,7 +516,7 @@ public interface BetterOpponentInfoConfig extends Config
 		description = "While the game's HP bars are hidden, still show the game's bar over other players", hidden = true)
 	default boolean keepPlayersGameHpBars()
 	{
-		return false;
+		return true;
 	}
 
 	@ConfigItem(keyName = "nameplateHover", name = "Also show on hover",
@@ -545,7 +554,7 @@ public interface BetterOpponentInfoConfig extends Config
 	}
 
 	@ConfigItem(keyName = "nameplateSelfOwnSize", name = "Own position and size",
-		description = "My nameplate uses its own anchor, offset and size", hidden = true)
+		description = "Player nameplates use their own anchor, offset and size", hidden = true)
 	default boolean nameplateSelfOwnSize()
 	{
 		return false;
@@ -602,10 +611,23 @@ public interface BetterOpponentInfoConfig extends Config
 		return "";
 	}
 
-	@ConfigItem(keyName = SELF_STYLE_KEY, name = "My nameplate style", description = "JSON", hidden = true)
+	@ConfigItem(keyName = SELF_STYLE_KEY, name = "Your nameplate style", description = "JSON", hidden = true)
 	default String nameplateSelfStyle()
 	{
 		return "";
+	}
+
+	@ConfigItem(keyName = OTHERS_STYLE_KEY, name = "Other players' nameplate style", description = "JSON", hidden = true)
+	default String nameplateOthersStyle()
+	{
+		return "";
+	}
+
+	@ConfigItem(keyName = "nameplateOthers", name = "Other players", description = "Which other players get a nameplate",
+		hidden = true)
+	default OtherPlayersMode nameplateOthers()
+	{
+		return OtherPlayersMode.OFF;
 	}
 
 	@ConfigItem(keyName = "nameplateSelfShow", name = "Show my nameplate", description = "Always, in combat or below full HP",

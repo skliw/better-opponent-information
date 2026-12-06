@@ -101,6 +101,8 @@ class SettingsTransfer
 		KEYS.put("nameplateHideFull", Boolean.class);
 		KEYS.put("nameplateHover", Boolean.class);
 		KEYS.put("nameplateSelfShow", SelfNameplateMode.class);
+		KEYS.put("playerNameplates", Boolean.class);
+		KEYS.put("nameplateOthers", OtherPlayersMode.class);
 		KEYS.put("nameplateSelfOwnSize", Boolean.class);
 		KEYS.put("nameplateSelfAnchor", NameplateAnchor.class);
 		KEYS.put("nameplateSelfOffset", Integer.class);
@@ -195,9 +197,13 @@ class SettingsTransfer
 		final BarOverrides nameplateStyle;
 		/** The style of the player's own nameplate, or null for none. */
 		final BarOverrides selfStyle;
+		/** The style of other players' nameplates, or null for none. */
+		final BarOverrides othersStyle;
 
-		Parsed(Map<String, Object> settings, List<HpGroup> groups, BarOverrides nameplateStyle, BarOverrides selfStyle)
+		Parsed(Map<String, Object> settings, List<HpGroup> groups, BarOverrides nameplateStyle, BarOverrides selfStyle,
+			BarOverrides othersStyle)
 		{
+			this.othersStyle = othersStyle;
 			this.nameplateStyle = nameplateStyle;
 			this.selfStyle = selfStyle;
 			this.settings = settings;
@@ -248,6 +254,7 @@ class SettingsTransfer
 
 		exportStyle(root, "nameplateStyle", BetterOpponentInfoConfig.NAMEPLATE_STYLE_KEY);
 		exportStyle(root, "nameplateSelfStyle", BetterOpponentInfoConfig.SELF_STYLE_KEY);
+		exportStyle(root, "nameplateOthersStyle", BetterOpponentInfoConfig.OTHERS_STYLE_KEY);
 
 		JsonArray groups = gson.toJsonTree(groupStore.getGroups().toArray(new HpGroup[0])).getAsJsonArray();
 		for (JsonElement group : groups)
@@ -353,6 +360,7 @@ class SettingsTransfer
 
 		BarOverrides nameplateStyle = parseStyle(root, "nameplateStyle", "The nameplate style", problems);
 		BarOverrides selfStyle = parseStyle(root, "nameplateSelfStyle", "Your nameplate's style", problems);
+		BarOverrides othersStyle = parseStyle(root, "nameplateOthersStyle", "Other players' nameplate style", problems);
 
 		if (!problems.isEmpty())
 		{
@@ -370,7 +378,7 @@ class SettingsTransfer
 				ids.add(group.getId());
 			}
 		}
-		return new Parsed(settings, groups, nameplateStyle, selfStyle);
+		return new Parsed(settings, groups, nameplateStyle, selfStyle, othersStyle);
 	}
 
 	/**
@@ -392,6 +400,7 @@ class SettingsTransfer
 		}
 		applyStyle(BetterOpponentInfoConfig.NAMEPLATE_STYLE_KEY, parsed.nameplateStyle);
 		applyStyle(BetterOpponentInfoConfig.SELF_STYLE_KEY, parsed.selfStyle);
+		applyStyle(BetterOpponentInfoConfig.OTHERS_STYLE_KEY, parsed.othersStyle);
 		groupStore.update(GroupStore.Change.STRUCTURE, source, list ->
 		{
 			list.clear();

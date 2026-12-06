@@ -12,6 +12,7 @@ import net.runelite.api.Client;
 import net.runelite.api.NPC;
 import net.runelite.client.party.PartyMember;
 import net.runelite.client.party.PartyService;
+import net.runelite.client.util.Text;
 
 /**
  * Shares the player's queued damage with their party, and keeps what party members share.
@@ -168,5 +169,26 @@ class PartyQueuedDamage
 			}
 		}
 		return parts;
+	}
+
+	/**
+	 * @return true if a player with this name is in the RuneLite party
+	 */
+	boolean isMember(String name)
+	{
+		if (name == null || !partyService.isInParty())
+		{
+			return false;
+		}
+		String wanted = Text.toJagexName(name);
+		for (PartyMember member : partyService.getMembers())
+		{
+			String display = member.getDisplayName();
+			if (display != null && Text.toJagexName(display).equalsIgnoreCase(wanted))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 }

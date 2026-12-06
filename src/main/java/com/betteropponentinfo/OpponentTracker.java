@@ -252,7 +252,7 @@ class OpponentTracker
 	 * @return true where the game offers "Attack" on players: the Wilderness, PvP worlds, LMS and so on. Elsewhere,
 	 * interacting with a player is following or trading, never a fight.
 	 */
-	private boolean canAttackPlayers()
+	boolean canAttackPlayers()
 	{
 		String[] options = client.getPlayerOptions();
 		if (options == null)

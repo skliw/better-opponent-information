@@ -44,7 +44,7 @@ import net.runelite.client.ui.components.colorpicker.ColorPickerManager;
 
 /**
  * The plugin's sidebar: the one place for everything visual. From the top: Preview and sharing, Features, Shared style,
- * HP bars, NPC nameplates, My nameplate, then groups.
+ * HP bars, NPC nameplates, Player nameplates, then groups.
  * <p>
  * Runs on the Swing thread. Group edits go straight to the {@link GroupStore}; global and default group edits go to
  * the config. Structural edits (adding, removing, reordering, themes, resets) rebuild the panel.
@@ -71,7 +71,8 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 		"nameplateHideFull", "nameplateDeath", "nameplateFadeMs", "nameplateSelf", "hideGameHpBars", "nameplateAnchor", "nameplateOffset", "nameplateWidth", "nameplateHeight",
 		"nameplateStack", "nameplateAutoSize", "nameplateHover", "keepMyGameHpBar", "keepPlayersGameHpBars", "growToFit", "shrinkText", "barDeath", "barFadeMs", BetterOpponentInfoConfig.NAMEPLATE_STYLE_KEY,
 		BetterOpponentInfoConfig.SELF_STYLE_KEY, "nameplateSelfShow", "nameplateSelfOwnSize", "nameplateSelfAnchor", "nameplateSelfOffset",
-		"nameplateSelfWidth", "nameplateSelfHeight", "nameplateSelfAutoSize"));
+		"nameplateSelfWidth", "nameplateSelfHeight", "nameplateSelfAutoSize", "playerNameplates", "nameplateOthers",
+		BetterOpponentInfoConfig.OTHERS_STYLE_KEY));
 
 	static
 	{
@@ -448,9 +449,9 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 		{
 			on.add("NPC nameplates");
 		}
-		if (config.nameplateSelf())
+		if (config.playerNameplates() && plugin.playerNameplatesActive())
 		{
-			on.add("My nameplate");
+			on.add("Player nameplates");
 		}
 		if (config.shareQueuedDamage())
 		{
@@ -469,8 +470,9 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 				+ "Turn off to keep the game's bar.</html>"));
 			body.add(checkRow("NPC nameplates", config.nameplates(), v -> setConfig("nameplates", v),
 				"Bars over NPCs in the game world, set up in the NPC nameplates card"));
-			body.add(checkRow("My nameplate", config.nameplateSelf(), v -> setConfig("nameplateSelf", v),
-				"A bar over your own character, set up in the My nameplate card. Works with NPC nameplates off."));
+			body.add(checkRow("Player nameplates", config.playerNameplates(), v -> setConfig("playerNameplates", v),
+				"Bars over you and, if you choose, other players, set up in the Player nameplates card. Works with NPC"
+				+ " nameplates off."));
 			body.add(checkRow("Share queued damage with party", config.shareQueuedDamage(),
 				v -> setConfig("shareQueuedDamage", v), "<html>Send your queued damage to your RuneLite party, so members"
 				+ " running this plugin see it.<br>Works with every other part turned off.</html>"));
@@ -639,7 +641,7 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 			body.add(smallNote("Bars over NPCs, where the game draws its own HP bar. A group can"
 				+ " always or never show them, and give them its own style."));
 			body.add(checkRow("Show nameplates", config.nameplates(), v -> setConfig("nameplates", v),
-				"Draw a bar over NPCs in the game world. Your own nameplate is switched in the My nameplate card."));
+				"Draw a bar over NPCs in the game world. Nameplates over players are in the Player nameplates card."));
 			body.add(PanelComponents.row("Show on", combo(NameplateTarget.values(), config.nameplateShowFor(),
 				v -> setConfig("nameplateShowFor", v)), "<html>My target only: the NPC you're attacking.<br>Fighting me: NPCs you've attacked or that have"
 				+ " attacked you, not ones still walking over.<br>Fighting or coming for me: also NPCs on their way to attack"
@@ -679,13 +681,11 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 
 			body.add(PanelComponents.heading("Game HP bars"));
 			body.add(checkRow("Hide the game's HP bars", config.hideGameHpBars(), v -> setConfig("hideGameHpBars", v),
-				"<html>Hide the game's own overhead health bars while nameplates are on.<br>This hides them over every NPC,"
-				+ " every player and you, not just NPCs with a nameplate. Set Show on to NPCs that have been hit to replace"
-				+ " them fully.<br>Other plugins that restyle health bars (Interface Styles, resource packs) may clash.</html>"));
-			body.add(checkRow("Keep other players' game HP bars", config.keepPlayersGameHpBars(),
-				v -> setConfig("keepPlayersGameHpBars", v),
-				"While the game's HP bars are hidden, still show the game's bar over other players"));
-			body.add(smallNote("Your own game HP bar is in the My nameplate card."));
+				"<html>Hide the game's own overhead health bars while NPC or player nameplates are on.<br>The game can"
+				+ " only hide them all at once, so anyone without a nameplate can get a copy of the game's bar instead.<br>Other plugins that restyle health bars (Interface Styles, resource packs)"
+				+ " may clash.</html>"));
+			body.add(smallNote("Game HP bars over you and other players are set in the Player nameplates card. With NPC"
+				+ " nameplates off, NPCs keep a copy of the game's bar."));
 
 			body.add(smallNote("Nameplates start from Shared style with a few built-in changes: name and level hidden, HP as a"
 				+ " percentage above the bar, text size 12, border 1. Shape and colours follow Shared style."));
@@ -700,16 +700,28 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 		});
 	}
 
-	// My nameplate
+	// Player nameplates: you, and other players
 
 	private JPanel selfNameplateCard()
 	{
-		String summary = config.nameplateSelf() ? config.nameplateSelfShow().toString() : "Off";
-		return card(SELF_ID, cardTitle("My nameplate"), summary, null, () ->
+		List<String> parts = new ArrayList<>();
+		if (config.nameplateSelf())
+		{
+			parts.add("Me: " + config.nameplateSelfShow());
+		}
+		if (config.nameplateOthers() != OtherPlayersMode.OFF)
+		{
+			parts.add("Others: " + config.nameplateOthers());
+		}
+		String summary = !config.playerNameplates() ? "Off" : parts.isEmpty() ? "Nothing chosen" : String.join(" · ", parts);
+		return card(SELF_ID, cardTitle("Player nameplates"), summary, null, () ->
 		{
 			JPanel body = PanelComponents.section();
-			body.add(smallNote("A nameplate over your own character, with your exact hitpoints. Works on its own, with"
-				+ " NPC nameplates on or off."));
+			body.add(smallNote("Nameplates over you and, if you choose, other players. Separate from NPC nameplates."));
+			body.add(checkRow("Show player nameplates", config.playerNameplates(), v -> setConfig("playerNameplates", v),
+				"Turn all player nameplates on or off. Also in Features."));
+
+			body.add(PanelComponents.heading("Me"));
 			body.add(checkRow("Show on me", config.nameplateSelf(), v -> setConfig("nameplateSelf", v),
 				"A nameplate over your own character, with your exact hitpoints"));
 			body.add(PanelComponents.row("Show", combo(SelfNameplateMode.values(), config.nameplateSelfShow(),
@@ -718,34 +730,77 @@ class GroupsPanel extends PluginPanel implements GroupStore.Listener
 			body.add(checkRow("Keep my game HP bar", config.keepMyGameHpBar(), v -> setConfig("keepMyGameHpBar", v),
 				"<html>When Show on me is off and the game's HP bars are hidden, still show the game's bar over you, the same"
 				+ " way the game does.</html>"));
+			body.add(smallNote("While a player nameplate is on, the game's HP bars are hidden (Hide the game's HP bars, in NPC"
+				+ " nameplates). Anyone without a nameplate keeps a copy of the game's bar."));
+
+			body.add(PanelComponents.heading("Other players"));
+			body.add(PanelComponents.row("Show for", combo(OtherPlayersMode.values(), config.nameplateOthers(),
+				v -> setConfig("nameplateOthers", v)), "<html>Party members: players in your RuneLite party.<br>All players:"
+				+ " everyone, except where players can be attacked (Wilderness, PvP worlds, LMS and so on), where only party"
+				+ " members get one.</html>"));
+			body.add(smallNote("Shown while the game shows their HP bar, as a percentage. Their combat level is never"
+				+ " shown. Where players can be attacked, only party members get a nameplate."));
+			body.add(checkRow("Keep other players' game HP bars", config.keepPlayersGameHpBars(),
+				v -> setConfig("keepPlayersGameHpBars", v),
+				"<html>While the game's HP bars are hidden, still show the game's bar over players without a nameplate (on by"
+				+ " default).<br>Turn off to hide their bars too.</html>"));
+			body.add(collapsible(styleTitle("Style for other players", plugin.getOthersNameplateOverrides()),
+				SELF_ID + ":othersstyle",
+				new OverridesEditor(plugin.getOthersNameplateOverrides(),
+					BarAppearance.from(config).with(BetterOpponentInfoPlugin.NAMEPLATE_PRESET).with(plugin.getNameplateOverrides()),
+					NAMEPLATE_ID + ":othersstyle", expandedSections, colorPickerManager,
+					change -> editOthersStyle(change, false),
+					change -> editOthersStyle(change, true),
+					true).inheritsFrom("the NPC nameplates style")));
+
 			body.add(PanelComponents.heading("Position and size"));
 			body.add(checkRow("Own position and size", config.nameplateSelfOwnSize(), v -> setConfig("nameplateSelfOwnSize", v),
-				"<html>On: your nameplate uses the settings below.<br>Off: it uses the NPC nameplates card's anchor, offset and"
-				+ " size.</html>"));
+				"<html>On: player nameplates (yours and others') use the settings below.<br>Off: they use the NPC nameplates"
+				+ " card's anchor, offset and size.</html>"));
 			body.add(PanelComponents.row("Anchor", combo(NameplateAnchor.values(), config.nameplateSelfAnchor(),
-				v -> setConfig("nameplateSelfAnchor", v)), "<html>Where on you, when Own position and size is on.<br>Game's HP"
-				+ " bar: where the game draws your HP bar. Above head, Middle of body or Feet: on your character.</html>"));
+				v -> setConfig("nameplateSelfAnchor", v)), "<html>Where on the player, when Own position and size is on.<br>"
+				+ "Game's HP bar: where the game draws the HP bar. Above head, Middle of body or Feet: on the character.</html>"));
 			body.add(PanelComponents.row("Offset (px)", PanelComponents.intSpinner(config.nameplateSelfOffset(), -100, 100, 1,
-				v -> setConfig("nameplateSelfOffset", v)), "Move your nameplate up (positive) or down (negative) from the anchor"));
+				v -> setConfig("nameplateSelfOffset", v)), "Move player nameplates up (positive) or down (negative) from the"
+				+ " anchor"));
 			body.add(PanelComponents.row("Width", PanelComponents.intSpinner(config.nameplateSelfWidth(), 20, 200, 5,
-				v -> setConfig("nameplateSelfWidth", v)), "Your nameplate's width in pixels"));
+				v -> setConfig("nameplateSelfWidth", v)), "Player nameplate width in pixels"));
 			body.add(PanelComponents.row("Height", PanelComponents.intSpinner(config.nameplateSelfHeight(), 2, 30, 1,
-				v -> setConfig("nameplateSelfHeight", v)), "Your nameplate's bar height in pixels"));
+				v -> setConfig("nameplateSelfHeight", v)), "Player nameplate bar height in pixels"));
 			body.add(checkRow("Auto size", config.nameplateSelfAutoSize(), v -> setConfig("nameplateSelfAutoSize", v),
-				"Make your nameplate wider or taller when its text wouldn't fit. Width and Height become the smallest size."));
-			body.add(smallNote("These apply when Own position and size is on."));
+				"Make player nameplates wider or taller when their text wouldn't fit. Width and Height become the smallest"
+					+ " size."));
+			body.add(smallNote("These apply when Own position and size is on, to yours and other players'."));
 
-			body.add(collapsible(styleTitle("Style", plugin.getSelfNameplateOverrides()), SELF_ID + ":style",
+			body.add(collapsible(styleTitle("Style for me", plugin.getSelfNameplateOverrides()), SELF_ID + ":style",
 				new OverridesEditor(plugin.getSelfNameplateOverrides(),
 					BarAppearance.from(config).with(BetterOpponentInfoPlugin.NAMEPLATE_PRESET).with(plugin.getNameplateOverrides()),
 					NAMEPLATE_ID + ":selfstyle", expandedSections, colorPickerManager,
 					change -> editSelfStyle(change, false),
 					change -> editSelfStyle(change, true),
 					true).inheritsFrom("the NPC nameplates style")));
-			body.add(smallNote("Starts from the NPC nameplates style (which starts from Shared style); anything set here is"
-				+ " just for you."));
+			body.add(smallNote("Both styles start from the NPC nameplates style (which starts from Shared style)."));
 			return body;
 		});
+	}
+
+	private void editOthersStyle(Consumer<BarOverrides> change, boolean refresh)
+	{
+		BarOverrides after = plugin.getOthersNameplateOverrides();
+		change.accept(after);
+		selfEditing = true;
+		try
+		{
+			plugin.saveOthersNameplateStyle(after);
+		}
+		finally
+		{
+			selfEditing = false;
+		}
+		if (refresh)
+		{
+			rebuild();
+		}
 	}
 
 	private void editSelfStyle(Consumer<BarOverrides> change, boolean refresh)

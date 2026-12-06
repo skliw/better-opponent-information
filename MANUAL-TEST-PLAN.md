@@ -34,7 +34,7 @@ Only testable on a profile that used the beta before this build.
 ## 2. Sidebar layout (new)
 
 - [ ] The sidebar shows, top to bottom: title, Preview, a help line, Export / Import / Edit JSON, Add group, then
-      the **Shared style** card, the **HP bars** card, **NPC nameplates**, **My nameplate**, then the **Groups** heading and groups. No Party card.
+      the **Shared style** card, the **HP bars** card, **NPC nameplates**, **Player nameplates**, then the **Groups** heading and groups. No Party card.
 - [ ] Collapsed cards show a one-line summary: "Old School · Solid", "One bar · Horizontal",
       "3 members · Vertical · Modern" (and "· off" for a disabled group).
 - [ ] Expanding and collapsing cards and sections is remembered while you edit.
@@ -320,8 +320,8 @@ the other place.
   bar appears over you when the game would show it and disappears after the usual delay. Check it sits where the game
   puts it (tell me if it's a pixel or two off) and the fill matches your HP.
 - [ ] Turn Show on me on: the copy goes away and your nameplate shows instead. Turn Keep my game HP bar off: no bar on you.
-- [ ] **Keep other players' game HP bars** on: other players' bars show when they're hit (e.g. in a team fight or by
-  NPCs). Off (default): hidden.
+- [ ] **Keep other players' game HP bars** (now on by default): other players' bars show when they're hit (e.g. in a team fight or by
+  NPCs). Off: hidden.
 - [ ] **Also show on hover** on, Show on set to Opponents: hover an attackable NPC you haven't hit. Its nameplate shows,
   even at full HP, and goes away when the mouse moves off. Non-attackable NPCs, NPCs on the Never list, and NPCs in a
   group set to Never don't show. With the right-click menu open, hover doesn't change.
@@ -331,7 +331,7 @@ the other place.
 
 ## 22. My nameplate (new, unreleased) ★
 
-The **My nameplate** card has Show on me, Show, Keep my game HP bar and Style.
+The **Player nameplates** card has Show on me, Show, Keep my game HP bar and Style.
 
 - [ ] Show on me on, **Show: In combat** (default): your nameplate appears when you're hit and goes away when the game
   would drop your HP bar, a few seconds after combat. It no longer stays up out of combat.
@@ -344,7 +344,7 @@ The **My nameplate** card has Show on me, Show, Keep my game HP bar and Style.
 
 ## 23. Side panel layout (new, unreleased)
 
-- [ ] Card order: Features, Shared style, HP bars, NPC nameplates, My nameplate, then a **Groups** heading with a line
+- [ ] Card order: Features, Shared style, HP bars, NPC nameplates, Player nameplates, then a **Groups** heading with a line
   explaining groups, then the groups (or "No groups yet").
 - [ ] Turn Health bars off in Features: the collapsed HP bars card says "Off". Turn Nameplates off: NPC nameplates says
   "Off" and My nameplate says "Off (nameplates are off)". With Show on me off, My nameplate says "Off".
@@ -384,3 +384,30 @@ The **My nameplate** card has Show on me, Show, Keep my game HP bar and Style.
 - [ ] Turn it on and change Width, Height, Offset and Anchor: only your nameplate changes; NPC nameplates stay put.
 - [ ] Auto size on/off works for your nameplate on its own.
 - [ ] Export, then import: these come back.
+
+## 27. Only My nameplate on (new, unreleased) ★
+
+- [ ] Features: NPC nameplates off, My nameplate on, Hide the game's HP bars on (NPC nameplates card). Fight something:
+  your own nameplate shows over you, with no game HP bar under it.
+- [ ] The NPC you fight shows a game-style HP bar (a copy of the game's), at the right size and place, filling like the
+  game's. Try a small NPC and a big one (e.g. a boss with a wide bar): tell me if any bar is the wrong width.
+- [ ] Other players being hit also keep a game-style bar.
+- [ ] Turn My nameplate off too: the game's real bars come back everywhere.
+- [ ] Turn NPC nameplates back on: NPCs get nameplates again, and only the usual copies (yours when Show on me is off,
+  other players unless Keep other players' game HP bars is off) are drawn.
+
+## 28. Player nameplates (new, unreleased) ★
+
+The My nameplate card is now **Player nameplates**, with **Me** and **Other players** sections. Features has a
+**Player nameplates** switch (on by default) next to NPC nameplates.
+
+- [ ] Me works as before: Show on me, Show, Keep my game HP bar, Style for me.
+- [ ] Other players > **Show for: Party members**: in a RuneLite party, party members who get hit show a nameplate
+  (percentage only, no combat level) while the game shows their bar. Non-members don't.
+- [ ] **All players**: in a normal area, any player who gets hit shows a nameplate. In the Wilderness / a PvP world /
+  LMS, only party members do.
+- [ ] A player with a nameplate doesn't also get a copy of the game's bar; players without one keep the copy (Keep other
+  players' game HP bars, now in this card).
+- [ ] **Style for other players** changes only their nameplates. Position and size apply to yours and theirs.
+- [ ] Turn **Player nameplates** off in Features: no nameplate on you or others; NPC nameplates unaffected.
+- [ ] Export, then import: Show for and the other players' style come back.

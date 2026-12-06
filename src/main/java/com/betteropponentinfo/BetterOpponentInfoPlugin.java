@@ -161,6 +161,11 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 	private BarAppearance selfAppearance;
 	private BarAppearance selfAppearanceBase;
 	private BarOverrides selfAppearanceOverrides;
+	// Other players' nameplates: their style on top of the nameplate appearance
+	private volatile BarOverrides othersOverrides = new BarOverrides();
+	private BarAppearance othersAppearance;
+	private BarAppearance othersAppearanceBase;
+	private BarOverrides othersAppearanceOverrides;
 
 	// Per-group nameplate appearances, and the groups that have frames; rebuilt when groups change
 	private final Map<HpGroup, BarAppearance> groupNameplateAppearances = new IdentityHashMap<>();
@@ -341,7 +346,8 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 		partyQueuedDamage.setSharing(config.shareQueuedDamage());
 		clientThread.invoke(this::updateGameHealthBars);
 		if (BetterOpponentInfoConfig.NAMEPLATE_STYLE_KEY.equals(event.getKey())
-			|| BetterOpponentInfoConfig.SELF_STYLE_KEY.equals(event.getKey()))
+			|| BetterOpponentInfoConfig.SELF_STYLE_KEY.equals(event.getKey())
+			|| BetterOpponentInfoConfig.OTHERS_STYLE_KEY.equals(event.getKey()))
 		{
 			loadNameplateStyle();
 		}
@@ -832,6 +838,7 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 	{
 		nameplateOverrides = parseNameplateStyle(gson, config.nameplateStyle());
 		selfOverrides = parseNameplateStyle(gson, config.nameplateSelfStyle());
+		othersOverrides = parseNameplateStyle(gson, config.nameplateOthersStyle());
 	}
 
 	/**
@@ -916,6 +923,55 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 	}
 
 	/**
+	 * @return a copy of the style of other players' nameplates, for the panel to edit
+	 */
+	BarOverrides getOthersNameplateOverrides()
+	{
+		return othersOverrides.copy();
+	}
+
+	/**
+	 * Save the style of other players' nameplates; no overrides clears it.
+	 */
+	void saveOthersNameplateStyle(BarOverrides style)
+	{
+		saveStyle(BetterOpponentInfoConfig.OTHERS_STYLE_KEY, style);
+	}
+
+	/**
+	 * @return the appearance of other players' nameplates: the nameplate appearance, then their own style. Their combat
+	 * level is never shown.
+	 */
+	BarAppearance getOthersNameplateAppearance()
+	{
+		BarAppearance base = getNameplateAppearance();
+		BarOverrides overrides = othersOverrides;
+		if (base != othersAppearanceBase || overrides != othersAppearanceOverrides)
+		{
+			othersAppearanceBase = base;
+			othersAppearanceOverrides = overrides;
+			othersAppearance = base.with(overrides).toBuilder().levelPosition(TextPosition.HIDDEN).build();
+		}
+		return othersAppearance;
+	}
+
+	/**
+	 * @return true if this player is in the player's RuneLite party
+	 */
+	boolean isPartyMember(String name)
+	{
+		return partyQueuedDamage.isMember(name);
+	}
+
+	/**
+	 * @return true if player nameplates are on and would show over the player or anyone else
+	 */
+	boolean playerNameplatesActive()
+	{
+		return config.playerNameplates() && (config.nameplateSelf() || config.nameplateOthers() != OtherPlayersMode.OFF);
+	}
+
+	/**
 	 * @return the nameplate appearance: global settings, then the nameplate preset, then the player's nameplate style
 	 */
 	BarAppearance getNameplateAppearance()
@@ -961,11 +1017,12 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 	}
 
 	/**
-	 * Hide the game's overhead health bars while nameplates are on and the player asked for it. Client thread only.
+	 * Hide the game's overhead health bars while NPC or player nameplates are on and the player asked for it.
+	 * With only player nameplates on, the overlay draws copies of the game's bars over everyone else. Client thread only.
 	 */
 	private void updateGameHealthBars()
 	{
-		gameHealthBars.setHidden(config.nameplates() && config.hideGameHpBars());
+		gameHealthBars.setHidden(config.hideGameHpBars() && (config.nameplates() || playerNameplatesActive()));
 	}
 
 	/**
