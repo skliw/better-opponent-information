@@ -67,7 +67,16 @@ class QueuedHits
 	 */
 	static int damageFromXp(int hitpointsXp)
 	{
-		return (int) Math.round(hitpointsXp / HP_XP_PER_DAMAGE);
+		return damageFromXp(hitpointsXp, 1);
+	}
+
+	/**
+	 * @return damage worked out from a Hitpoints XP gain on an opponent with this bonus XP multiplier, rounded once
+	 * (rounding before dividing by the multiplier can be a point out)
+	 */
+	static int damageFromXp(int hitpointsXp, double multiplier)
+	{
+		return (int) Math.round(hitpointsXp / HP_XP_PER_DAMAGE / multiplier);
 	}
 
 	/**

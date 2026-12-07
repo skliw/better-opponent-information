@@ -33,14 +33,15 @@ class QueuedDamageTracker
 	private final Client client;
 	private final ItemManager itemManager;
 	private final XpMultipliers multipliers;
+	private final ScaledXpBonus scaledXpBonus;
 	private final QueuedHits hits;
 	private final PartyQueuedDamage party;
 
-	// How many game ticks a landed hit stays off the bar while the game's health bar catches up
+	// How many game ticks a landed hitsplat stays counted on the bar while the game's health bar catches up
 	private static final int LANDED_HOLD_TICKS = 2;
 
 	/**
-	 * The player's hits that have landed but that the game's health bar may not show yet.
+	 * Hitsplats (from anyone, heals counting negative) that have landed but that the game's health bar may not show yet.
 	 */
 	private static final class Landed
 	{
@@ -56,8 +57,9 @@ class QueuedDamageTracker
 
 	@Inject
 	QueuedDamageTracker(Client client, ItemManager itemManager, XpMultipliers multipliers,
-		PartyQueuedDamage party)
+		ScaledXpBonus scaledXpBonus, PartyQueuedDamage party)
 	{
+		this.scaledXpBonus = scaledXpBonus;
 		this.party = party;
 		this.client = client;
 		this.itemManager = itemManager;
@@ -85,15 +87,34 @@ class QueuedDamageTracker
 			return;
 		}
 
-		int raw = QueuedHits.damageFromXp(xp - previous);
-		int npcId = -1;
-		double multiplier = 1;
+		int gained = xp - previous;
+		// The NPC to learn the bonus XP of, only while it isn't already known
+		int learnId = -1;
+		double multiplier;
 		if (target instanceof NPC)
 		{
-			npcId = ((NPC) target).getId();
-			multiplier = multipliers.get(npcId);
+			NPC npc = (NPC) target;
+			Double known = scaledXpBonus.modifier(npc);
+			if (known == null)
+			{
+				known = multipliers.known(npc.getId(), npc.getCombatLevel());
+			}
+			if (known != null)
+			{
+				multiplier = known;
+			}
+			else
+			{
+				learnId = npc.getId();
+				multiplier = multipliers.learned(learnId);
+			}
 		}
-		hits.add(target, npcId, raw, (int) Math.round(raw / multiplier), client.getTickCount());
+		else
+		{
+			multiplier = ScaledXpBonus.playerModifier(target.getCombatLevel());
+		}
+		hits.add(target, learnId, QueuedHits.damageFromXp(gained),
+			QueuedHits.damageFromXp(gained, multiplier), client.getTickCount());
 		shareWithParty();
 	}
 
@@ -114,23 +135,27 @@ class QueuedDamageTracker
 		}
 	}
 
-	void onHitsplat(Actor actor, boolean mine, int amount)
+	/**
+	 * A hitsplat appeared on an actor, from anyone. Its damage (or heal) counts on the bar straight away, until the
+	 * game's health bar catches up.
+	 */
+	void onHitsplat(Actor actor, boolean mine, int amount, boolean heal)
 	{
-		if (mine)
+		if (amount > 0)
+		{
+			Landed hit = landed.get(actor);
+			if (hit == null || hit.ratio != actor.getHealthRatio())
+			{
+				hit = new Landed();
+				landed.put(actor, hit);
+			}
+			hit.damage += heal ? -amount : amount;
+			hit.ratio = actor.getHealthRatio();
+			hit.tick = client.getTickCount();
+		}
+		if (mine && !heal)
 		{
 			hits.onHitsplat(actor, amount, client.getTickCount());
-			if (amount > 0)
-			{
-				Landed hit = landed.get(actor);
-				if (hit == null || hit.ratio != actor.getHealthRatio())
-				{
-					hit = new Landed();
-					landed.put(actor, hit);
-				}
-				hit.damage += amount;
-				hit.ratio = actor.getHealthRatio();
-				hit.tick = client.getTickCount();
-			}
 			shareWithParty();
 		}
 	}
@@ -178,9 +203,9 @@ class QueuedDamageTracker
 	}
 
 	/**
-	 * @return damage from the player's hits that have just landed on this opponent but that the game's health bar doesn't
-	 * show yet. Taking it off the bar stops it jumping back up between the queued damage clearing and the health bar
-	 * updating. Zero once the health bar changes, or after a couple of ticks.
+	 * @return damage from hitsplats (anyone's, less heals) that have just landed on this opponent but that the game's
+	 * health bar doesn't show yet. Taking it off the bar makes the bar move with the hitsplat, and stops it jumping back
+	 * up between the queued damage clearing and the health bar updating. Zero once the health bar changes, or after a couple of ticks.
 	 */
 	int getLanded(Actor actor)
 	{
@@ -207,7 +232,7 @@ class QueuedDamageTracker
 
 	/**
 	 * @return true if this attack can hit several targets in a multi-combat area, so its one XP drop can't be put on
-	 * the target: Ancient burst and barrage spells, chinchompas, Venator bow bounces, the obligator, the Scythe of vitur against a
+	 * the target: Ancient burst and barrage spells, chinchompas, Venator bow bounces, the obligator's Thrust styles, the Scythe of vitur against a
 	 * small target (a big one takes every hit itself), and the Dinh's bulwark and dragon 2h sword special attacks
 	 */
 	private boolean isAreaAttack(Player local, Actor target)
@@ -221,7 +246,13 @@ class QueuedDamageTracker
 			return true;
 		}
 		String weapon = weaponName();
-		if (weapon.contains("chinchompa") || weapon.contains("venator bow") || weapon.contains("obligator"))
+		if (weapon.contains("chinchompa") || weapon.contains("venator bow"))
+		{
+			return true;
+		}
+		// The obligator's two Thrust styles (the first two style buttons) also hit up to two targets behind the
+		// main one; Smash hits only the target
+		if (weapon.contains("obligator") && client.getVarpValue(VarPlayerID.COM_MODE) <= 1)
 		{
 			return true;
 		}

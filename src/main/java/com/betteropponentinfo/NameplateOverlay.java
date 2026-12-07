@@ -166,7 +166,10 @@ class NameplateOverlay extends Overlay
 				continue;
 			}
 			boolean boss = bossBar.isShowing() && bossBar.isBoss(npc);
-			HpGroup group = groups.findGroup(BarData.builder().name(name).npcId(npc.getId()).boss(boss).build());
+			// Bosses the game doesn't put on its boss bar still match "Any boss" group members, but only a boss bar fight
+			// shows a nameplate on its own
+			HpGroup group = groups.findGroup(BarData.builder().name(name).npcId(npc.getId())
+				.boss(boss || KnownBosses.isBoss(npc)).build());
 			// The NPC under the mouse shows even at full health, unless its group never shows nameplates
 			boolean hover = npc == hovered && !state.dead && passesLists(npc, name)
 				&& (group == null || group.getNameplates() != GroupNameplates.OFF);

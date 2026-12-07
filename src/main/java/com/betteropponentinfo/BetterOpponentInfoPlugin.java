@@ -24,6 +24,7 @@ import net.runelite.api.NPC;
 import net.runelite.api.GameState;
 import net.runelite.api.Player;
 import net.runelite.api.ScriptID;
+import net.runelite.api.HitsplatID;
 import net.runelite.api.events.AnimationChanged;
 import net.runelite.api.events.BeforeRender;
 import net.runelite.api.events.ClientTick;
@@ -86,6 +87,9 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 
 	@Inject
 	private BossBar bossBar;
+
+	@Inject
+	private TobBossBar tobBossBar;
 
 	@Inject
 	private BarDataBuilder barDataBuilder;
@@ -274,6 +278,7 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 		{
 			tracker.clear();
 			bossBar.restore();
+			tobBossBar.restore();
 			queuedDamage.reset();
 			partyQueuedDamage.clear();
 		});
@@ -453,7 +458,8 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 	public void onHitsplatApplied(HitsplatApplied event)
 	{
 		tracker.onHitsplat(event.getActor(), event.getHitsplat().isMine());
-		queuedDamage.onHitsplat(event.getActor(), event.getHitsplat().isMine(), event.getHitsplat().getAmount());
+		queuedDamage.onHitsplat(event.getActor(), event.getHitsplat().isMine(), event.getHitsplat().getAmount(),
+			event.getHitsplat().getHitsplatType() == HitsplatID.HEAL);
 	}
 
 	@Subscribe
@@ -679,10 +685,13 @@ public class BetterOpponentInfoPlugin extends Plugin implements GroupStore.Liste
 		if (config.showBars() && config.replaceBossBar())
 		{
 			bossBar.update();
+			// The Theatre of Blood has its own boss bar; ours replaces it for as long as it shows a boss's health
+			tobBossBar.update(tobBossBar.isPercentShowing());
 		}
 		else
 		{
 			bossBar.restore();
+			tobBossBar.restore();
 		}
 	}
 

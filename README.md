@@ -24,7 +24,8 @@ Customizable health bars for the NPCs, bosses and players you're fighting. Repla
 - **Font:** the game's fonts (small, regular, bold) or any font installed on your PC, globally or per bar.
 - **Text sizes:** separate sizes for the HP text and for the other text (name, level, marker), globally or per bar.
 - **Queued damage:** see the damage your attack is about to do before the hitsplat lands, worked out from your XP
-  drop, in its own colour.
+  drop, in its own colour. Allows for each monster's bonus XP (from the OSRS Wiki's monster data), raid scaling in
+  the Chambers of Xeric, Theatre of Blood, Tombs of Amascut and Fractured Archive, and bonus XP for hitting players.
 - **Show while nearby:** custom-group members can get a bar as soon as they're nearby, without a fight.
 - **Styles:** Old School, Modern, Slim or Segmented bars, solid or gradient colours, and one-click themes
   (Classic, Dark, Light, Blood, Retro, Ornate fantasy, Sci-fi). Groups can also stand their bars up side by side, with text
@@ -67,6 +68,11 @@ See [PLAN.md](PLAN.md) for the full v1 plan, including custom HP groups.
   NPC IDs, `*` wildcards (`Vasa*`) or `/regex/`, one per line or comma separated.
 
 ## Credits
+
+Bonus XP rules for raids and players were ported from
+[Customizable XP Drops](https://github.com/l2-/template-plugin) by l2- (BSD 2-Clause), whose credits include De0,
+Bogi153, craigobaker, Ogkek, Machtigeman and In Africa for the Chambers of Xeric formulas and Koekepan for the Tombs of
+Amascut formulas. Monster bonus XP comes from the [OSRS Wiki](https://oldschool.runescape.wiki/) (CC BY-NC-SA 3.0).
 
 Hiding the game's boss bar was adapted from
 [Better Boss Health Bar](https://github.com/DeviousChimp550/Better-Boss-Health-Bar) (BSD 2-Clause).

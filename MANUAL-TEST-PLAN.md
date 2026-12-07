@@ -459,6 +459,65 @@ The My nameplate card is now **Player nameplates**, with **Me** and **Other play
    your target, and nothing is shared with the party. Hitsplats and HP still update.
 2. Rush or blitz (single-target) in multi: queued damage shows as normal.
 3. Burst or barrage in a single-combat area: queued damage shows (only one target can be hit).
-4. Chinchompas, Venator bow, obligator: none in multi.
+4. Chinchompas, Venator bow, obligator on either Thrust style: none in multi. Obligator on Smash: queued damage shows.
 5. Scythe of vitur on small NPCs in multi: none. On a big NPC (such as a ToB boss): queued damage shows.
 6. Dragon 2h sword or Dinh's bulwark special attack in multi: none.
+
+## 34. Theatre of Blood boss bar
+
+1. With "Replace the game's boss bar" on, the Theatre's own boss health bar at the top never shows in a boss room:
+   not on entering, not before you hit the boss, not between phases (such as Bloat walking), not after the kill.
+2. Your HP bar shows the boss once you fight it.
+3. Nylocas waves: the wave progress bar is never hidden.
+4. Turn off "Replace the game's boss bar" or HP bars: the Theatre's bar comes straight back.
+5. Leaving the Theatre, then coming back: its bar works as normal.
+
+## 35. Raid HP scaling
+
+1. Theatre of Blood, normal or hard mode, in a team of 1-3: a boss's max HP on your bar is 75% of its full HP (Maiden
+   2625 instead of 3500); in a team of 4, 87.5% (Maiden 3062). In a team of 5, full HP.
+2. ToB boss current HP follows the Theatre's HUD percentage closely (it matches the HUD to a tenth of a percent).
+3. Entry mode ToB (every NPC, since all of their HP scales with the team in an unpublished way): bars show a
+   percentage, the boss's from the Theatre's HUD. Queued damage isn't drawn on these bars (the number still shows as
+   text, if Queued text is on).
+4. ToB non-boss NPCs (crabs, nylos): unchanged.
+5. Chambers of Xeric: bosses on the game's boss bar show exact HP; other NPCs show a percentage (no made-up max
+   HP), in bars and nameplates, with no queued damage drawn. Tombs of Amascut and Fractured Archive: NPCs that scale
+   (baboons, scarabs, Akkha's shadows, obelisk, Archive bosses) show a max HP worked out from party size, raid level
+   and path level.
+6. Outside raids: HP numbers as before.
+
+## 36. God Wars bosses
+
+1. Fight Commander Zilyana, K'ril Tsutsaroth, Kree'arra, General Graardor or Nex with Multi Opponent Information on:
+   the boss's bar comes first, ahead of its bodyguards, whatever the sort order.
+2. With Multi Opponent Information off (one bar), the boss's bar wins over a bodyguard.
+3. A group member set to "Any boss" picks up the general (bar and nameplate style).
+4. The general attacking you doesn't give it a bar or keep its bar alive on its own (bosses never show focus); hitting
+   it does. "Show bars for: Opponents attacking me" still shows it, as a boss.
+5. Bodyguards behave as before.
+
+## 37. Queued damage accuracy
+
+Compare the queued number with the hitsplat that lands (Customizable XP Drops' predicted hit, if installed, should agree):
+
+1. Monsters with bonus XP: Commander Zilyana, Kree'arra, Graardor, K'ril, Nex, Vorkath, DT2 bosses (and Awakened
+   Leviathan and Vardorvis), slayer bosses. Queued damage matches the hit, from the first hit (nothing to learn).
+2. Theatre of Blood, each mode and team size: Bloat, Nylocas Vasilias, Sotetseg and Verzik phases match.
+3. Chambers of Xeric, normal and challenge mode, different team sizes: Tekton, vanguards, Vasa, mystics etc. match
+   (assumes a max-combat team; small errors with low-level members are expected). Olm hands and head match.
+4. Tombs of Amascut at different raid levels and path levels: Akkha, Ba-Ba, Kephri, Zebak, scarabs, baboons match,
+   and their bars' max HP is right (check against the wiki's HP calculator).
+5. Fractured Archive and the Doom of Mokhaiotl (deeper levels): match.
+6. PvP or a duel: queued damage on a high-level player matches the hit (they give up to 12.5% bonus XP).
+7. A monster the wiki data doesn't cover: the plugin still learns its bonus XP after a few hits.
+
+## 38. Instant HP updates
+
+1. Hit an NPC with known HP: the bar and nameplate HP drop as your hitsplat appears, not a moment later.
+2. A party member, another player, a thrall or recoil hits the same NPC: the bar drops with their hitsplat too.
+3. An NPC heals (e.g. a heal hitsplat): the bar goes up with it, never past max HP.
+4. Small hits that don't move the game's own health bar: the bar may step back after about a second (expected; the
+   game's bar is then the truth again).
+5. Theatre of Blood boss: HP still follows the Theatre's HUD and doesn't double count hits.
+6. NPCs whose max HP is unknown (percentage bars): unchanged; they still follow the game's health bar.

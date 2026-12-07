@@ -14,7 +14,6 @@ import net.runelite.api.NPC;
 import net.runelite.api.NPCComposition;
 import net.runelite.api.ParamID;
 import net.runelite.api.Player;
-import net.runelite.client.game.NPCManager;
 import net.runelite.client.hiscore.HiscoreEndpoint;
 import net.runelite.client.hiscore.HiscoreManager;
 import net.runelite.client.hiscore.HiscoreResult;
@@ -33,7 +32,7 @@ class BarDataBuilder
 
 	private final OpponentTracker tracker;
 	private final BossBar bossBar;
-	private final NPCManager npcManager;
+	private final NpcHitpoints hitpoints;
 	private final Client client;
 	private final HiscoreManager hiscoreManager;
 	private final BetterOpponentInfoConfig config;
@@ -44,7 +43,7 @@ class BarDataBuilder
 	private final Map<String, Integer> playerHitpoints = new HashMap<>();
 
 	@Inject
-	BarDataBuilder(OpponentTracker tracker, BossBar bossBar, NPCManager npcManager, Client client,
+	BarDataBuilder(OpponentTracker tracker, BossBar bossBar, NpcHitpoints hitpoints, Client client,
 		HiscoreManager hiscoreManager, BetterOpponentInfoConfig config, QueuedDamageTracker queuedDamage, PartyQueuedDamage partyQueuedDamage)
 	{
 		this.partyQueuedDamage = partyQueuedDamage;
@@ -54,7 +53,7 @@ class BarDataBuilder
 		this.config = config;
 		this.tracker = tracker;
 		this.bossBar = bossBar;
-		this.npcManager = npcManager;
+		this.hitpoints = hitpoints;
 	}
 
 	/**
@@ -154,7 +153,7 @@ class BarDataBuilder
 	private BarData buildOpponentBar(TrackedOpponent opponent)
 	{
 		NPC npc = (NPC) opponent.getActor();
-		Integer knownMax = npcManager.getHealth(npc.getId());
+		Integer knownMax = hitpoints.maxHp(npc);
 		boolean known = knownMax != null && knownMax > 0;
 
 		int current;
@@ -163,6 +162,12 @@ class BarDataBuilder
 		{
 			current = 0;
 			max = known ? knownMax : 1;
+		}
+		else if (known && hitpoints.tobCurrentHp(npc, knownMax) >= 0)
+		{
+			// A Theatre of Blood boss: its HUD gives the health to a tenth of a percent
+			max = knownMax;
+			current = hitpoints.tobCurrentHp(npc, knownMax);
 		}
 		else if (!opponent.hasHealthSample())
 		{
@@ -175,15 +180,22 @@ class BarDataBuilder
 			max = knownMax;
 			current = HealthMath.estimateHealth(opponent.getLastRatio(), opponent.getLastScale(), max);
 		}
+		else if (hitpoints.tobPermille(npc) >= 0)
+		{
+			// Max HP unknown, but the Theatre of Blood's HUD gives the percentage to a tenth
+			max = 1000;
+			current = hitpoints.tobPermille(npc);
+		}
 		else
 		{
 			// Max HP unknown: show the game's ratio, which only gives a percentage
 			max = opponent.getLastScale();
 			current = opponent.getLastRatio();
 		}
-		if (known && opponent.getDiedAt() == 0)
+		// Hitsplats the game's health bar doesn't show yet; the Theatre's HUD is already up to date
+		if (known && opponent.getDiedAt() == 0 && hitpoints.tobCurrentHp(npc, knownMax) < 0)
 		{
-			current = Math.max(0, current - queuedDamage.getLanded(npc));
+			current = Math.min(max, Math.max(0, current - queuedDamage.getLanded(npc)));
 		}
 
 		return BarData.builder()
@@ -195,11 +207,12 @@ class BarDataBuilder
 			.currentHp(current)
 			.maxHp(max)
 			.hitpointsKnown(known)
-			.boss(false)
+			.boss(KnownBosses.isBoss(npc))
 			.target(tracker.isCurrentTarget(npc))
 			.partyFighting(opponent.isPartyFighting())
 			.engaged(opponent.isHitByMe())
-			.attackingMe(tracker.isAttackingMe(opponent))
+			// Never for bosses: that would show who the boss is focusing
+			.attackingMe(!KnownBosses.isBoss(npc) && tracker.isAttackingMe(opponent))
 			.queuedDamage(queuedDamage.getQueued(opponent.getActor()))
 			.partyQueued(partyQueuedDamage.partsFor(npc))
 			.firstTick(opponent.getFirstTick())
@@ -230,6 +243,7 @@ class BarDataBuilder
 			.npcId(npc.getId())
 			.name(displayName(npc))
 			.combatLevel(npc.getCombatLevel())
+			.boss(KnownBosses.isBoss(npc))
 			.target(tracker.isCurrentTarget(npc))
 			.engaged(opponent != null && opponent.isHitByMe())
 			.queuedDamage(queuedDamage.getQueued(npc))
@@ -244,7 +258,7 @@ class BarDataBuilder
 				.build();
 		}
 
-		Integer knownMax = npcManager.getHealth(npc.getId());
+		Integer knownMax = hitpoints.maxHp(npc);
 		boolean known = knownMax != null && knownMax > 0;
 		int current;
 		int max;
@@ -252,6 +266,11 @@ class BarDataBuilder
 		{
 			max = known ? knownMax : 1;
 			current = 0;
+		}
+		else if (known && hitpoints.tobCurrentHp(npc, knownMax) >= 0)
+		{
+			max = knownMax;
+			current = hitpoints.tobCurrentHp(npc, knownMax);
 		}
 		else if (scale <= 0 || ratio < 0)
 		{
@@ -263,14 +282,19 @@ class BarDataBuilder
 			max = knownMax;
 			current = HealthMath.estimateHealth(ratio, scale, max);
 		}
+		else if (hitpoints.tobPermille(npc) >= 0)
+		{
+			max = 1000;
+			current = hitpoints.tobPermille(npc);
+		}
 		else
 		{
 			max = scale;
 			current = ratio;
 		}
-		if (known && !npc.isDead())
+		if (known && !npc.isDead() && hitpoints.tobCurrentHp(npc, knownMax) < 0)
 		{
-			current = Math.max(0, current - queuedDamage.getLanded(npc));
+			current = Math.min(max, Math.max(0, current - queuedDamage.getLanded(npc)));
 		}
 		return bar.currentHp(current).maxHp(max).hitpointsKnown(known).build();
 	}
@@ -305,7 +329,7 @@ class BarDataBuilder
 		}
 		if (known && opponent.getDiedAt() == 0)
 		{
-			current = Math.max(0, current - queuedDamage.getLanded(player));
+			current = Math.min(max, Math.max(0, current - queuedDamage.getLanded(player)));
 		}
 
 		return BarData.builder()

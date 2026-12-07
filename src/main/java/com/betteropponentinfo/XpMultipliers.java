@@ -14,13 +14,15 @@ import java.util.Map;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.gameval.NpcID;
 import net.runelite.client.config.ConfigManager;
 
 /**
  * Bonus XP multipliers per NPC ID, so damage worked out from XP isn't too high on NPCs that give extra XP.
  * <p>
- * Comes from a bundled table, and from what the plugin learns by comparing XP drops with the hits that land. A
- * learned value beats the table, which also covers game modes with other XP rates. Learned values are saved.
+ * Comes from a bundled table, made from the OSRS Wiki's monster data, and for NPCs it doesn't cover, from what the
+ * plugin learns by comparing XP drops with the hits that land. Learned values are saved. NPCs whose bonus XP scales
+ * with a raid are worked out by {@link ScaledXpBonus} instead.
  */
 @Slf4j
 @Singleton
@@ -34,6 +36,17 @@ class XpMultipliers implements QueuedHits.Learner
 	private static final double MAX_SAMPLE = 4;
 	// After this many samples, older ones count for less, so a changed XP rate is picked up
 	private static final int MAX_WEIGHT = 20;
+	// Awakened Desert Treasure II bosses share their normal IDs but give more bonus XP; they are told apart by
+	// their combat level, which is over this
+	private static final int AWAKENED_COMBAT = 1000;
+	private static final Map<Integer, Double> AWAKENED = new HashMap<>();
+
+	static
+	{
+		AWAKENED.put(NpcID.LEVIATHAN, 2.875);
+		AWAKENED.put(NpcID.VARDORVIS, 1.95);
+		AWAKENED.put(NpcID.VARDORVIS_BASE_POSTQUEST, 1.95);
+	}
 
 	private final ConfigManager configManager;
 	private final Gson gson;
@@ -109,17 +122,25 @@ class XpMultipliers implements QueuedHits.Learner
 	}
 
 	/**
-	 * @return the bonus XP multiplier for this NPC: learned, else from the table, else 1
+	 * @return the NPC's bonus XP multiplier from the table, or null if the table doesn't have it
 	 */
-	double get(int npcId)
+	Double known(int npcId, int combatLevel)
 	{
-		double[] sample = learned.get(npcId);
-		if (sample != null)
+		if (combatLevel > AWAKENED_COMBAT && AWAKENED.containsKey(npcId))
 		{
-			return snap(sample[0] / sample[1]);
+			return AWAKENED.get(npcId);
 		}
 		Double fromTable = table.get(npcId);
-		return fromTable != null && fromTable > 0 ? fromTable : 1;
+		return fromTable != null && fromTable > 0 ? fromTable : null;
+	}
+
+	/**
+	 * @return the bonus XP multiplier learned for this NPC, or 1 if nothing has been learned
+	 */
+	double learned(int npcId)
+	{
+		double[] sample = learned.get(npcId);
+		return sample != null ? snap(sample[0] / sample[1]) : 1;
 	}
 
 	@Override

@@ -67,11 +67,12 @@ class BarData
 	}
 
 	/**
-	 * @return the share of the bar that queued damage will take off, never more than the health left
+	 * @return the share of the bar that queued damage will take off, never more than the health left. Zero when the max HP
+	 * isn't known, since the damage can't be measured against it
 	 */
 	double queuedFraction()
 	{
-		if (maxHp <= 0 || queuedDamage <= 0)
+		if (!hitpointsKnown || maxHp <= 0 || queuedDamage <= 0)
 		{
 			return 0;
 		}

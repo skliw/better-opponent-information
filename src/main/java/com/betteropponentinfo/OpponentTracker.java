@@ -245,7 +245,7 @@ class OpponentTracker
 
 	private boolean isBoss(Actor actor)
 	{
-		return actor instanceof NPC && bossBar.isBoss((NPC) actor);
+		return actor instanceof NPC && (bossBar.isBoss((NPC) actor) || KnownBosses.isBoss((NPC) actor));
 	}
 
 	/**

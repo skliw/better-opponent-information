@@ -83,7 +83,8 @@ class ShapedBarRenderer implements BarRenderer
 	private static List<Part> queuedParts(BarData bar, BarAppearance appearance)
 	{
 		List<Part> parts = new ArrayList<>(2);
-		if (bar.getMaxHp() <= 0)
+		// Damage can only be measured against a known max HP
+		if (bar.getMaxHp() <= 0 || !bar.isHitpointsKnown())
 		{
 			return parts;
 		}
