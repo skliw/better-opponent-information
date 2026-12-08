@@ -1,4 +1,4 @@
-# Better Opponent Information
+# Opponent Health Bars
 
 **Version 1.0.0**
 

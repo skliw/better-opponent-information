@@ -14,7 +14,7 @@ repositories {
 }
 
 def runeLiteVersion = 'latest.release'
-def pluginMainClass = 'com.betteropponentinfo.BetterOpponentInfoPluginTest'
+def pluginMainClass = 'com.opponenthealthbars.OpponentHealthBarsPluginTest'
 
 dependencies {
 	compileOnly group: 'net.runelite', name:'client', version: runeLiteVersion
@@ -27,7 +27,7 @@ dependencies {
 	testImplementation group: 'net.runelite', name:'jshell', version: runeLiteVersion
 }
 
-group = 'com.betteropponentinfo'
+group = 'com.opponenthealthbars'
 version = '1.0.0'
 
 tasks.withType(JavaCompile).configureEach {

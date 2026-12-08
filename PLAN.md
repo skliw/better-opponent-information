@@ -1,4 +1,4 @@
-# Better Opponent Information: product plan
+# Opponent Health Bars: product plan
 
 Status: **Version 1.0.0**, submitted to the Plugin Hub.
 - **Stage 1 (built, tested in-game):** default group, Old School bar, text options, breakpoints (one global
