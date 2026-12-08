@@ -12,7 +12,7 @@ public enum QueuedTextMode
 {
 	MINE("Mine"),
 	PARTY("Party"),
-	COMBINED("Combined total"),
+	COMBINED("Total"),
 	SEPARATE("Separate");
 
 	private final String label;

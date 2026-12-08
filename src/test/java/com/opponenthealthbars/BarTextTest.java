@@ -42,6 +42,9 @@ public class BarTextTest
 	public void unknownHitpointsShowPercentage()
 	{
 		assertEquals("50.0%", BarText.hitpoints(HpDisplay.FLAT, 15, 30, false));
+		BarData estimated = BarData.builder().currentHp(30).maxHp(60).hitpointsKnown(true).hitpointsEstimated(true).build();
+		assertEquals("~30 / 60", BarText.text(BarText.Field.HP, estimated, HpDisplay.FLAT));
+		assertEquals("50.0%", BarText.text(BarText.Field.HP, estimated, HpDisplay.PERCENTAGE));
 	}
 
 	@Test
@@ -72,7 +75,9 @@ public class BarTextTest
 		java.awt.Graphics2D g = image.createGraphics();
 		try
 		{
-			BarAppearance appearance = GlobalSettings.factoryAppearance();
+			BarAppearance appearance = BarAppearance.from(new OpponentHealthBarsConfig()
+			{
+			});
 			java.awt.Dimension fit = BarTextPainter.fitSize(g, VASA, appearance, false);
 			java.awt.Dimension withOutside = BarTextPainter.fitSize(g, VASA, appearance, true);
 			assertTrue(fit.width > 50);
@@ -106,7 +111,9 @@ public class BarTextTest
 	{
 		BarData bar = VASA.toBuilder().queuedDamage(25).partyQueued(java.util.Arrays.asList(
 			new BarData.QueuedPart(12, 0), new BarData.QueuedPart(8, 1))).build();
-		BarAppearance base = GlobalSettings.factoryAppearance().toBuilder().showQueued(true).showParty(true).build();
+		BarAppearance base = BarAppearance.from(new OpponentHealthBarsConfig()
+			{
+			}).toBuilder().showQueued(true).showParty(true).build();
 		assertEquals("-25", BarText.text(BarText.Field.QUEUED, bar, base.toBuilder().queuedText(QueuedTextMode.MINE).build()));
 		assertEquals("-20", BarText.text(BarText.Field.QUEUED, bar, base.toBuilder().queuedText(QueuedTextMode.PARTY).build()));
 		assertEquals("-45", BarText.text(BarText.Field.QUEUED, bar, base.toBuilder().queuedText(QueuedTextMode.COMBINED).build()));
@@ -120,7 +127,7 @@ public class BarTextTest
 		BarAppearance plain = separate.toBuilder().queuedTextColored(false).build();
 		assertEquals(base.getTextColor(), BarText.queuedParts(bar, plain).get(1).color);
 
-		// The group's queued switches apply, and nothing queued means no text
+		// The queued switches apply, and nothing queued means no text
 		assertEquals("-20", BarText.text(BarText.Field.QUEUED, bar, base.toBuilder().showQueued(false).build()));
 		assertEquals("", BarText.text(BarText.Field.QUEUED, VASA, base));
 		assertEquals("", BarText.text(BarText.Field.QUEUED, bar, base.toBuilder().queuedText(QueuedTextMode.PARTY).showParty(false).build()));

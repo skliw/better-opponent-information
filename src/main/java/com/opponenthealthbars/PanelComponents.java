@@ -2,42 +2,36 @@ package com.opponenthealthbars;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.FontMetrics;
 import java.awt.Insets;
-import java.util.function.Consumer;
-import java.util.function.IntConsumer;
 import javax.swing.BorderFactory;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
-import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JSpinner;
-import javax.swing.JTextField;
-import javax.swing.SpinnerNumberModel;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
 
 /**
- * Small Swing helpers shared by the sidebar panel.
+ * Small Swing helpers for the style panel.
  */
 final class PanelComponents
 {
-	static final Color CARD_BACKGROUND = ColorScheme.DARKER_GRAY_COLOR;
-	static final Color SECTION_BACKGROUND = ColorScheme.DARK_GRAY_COLOR;
+	static final Color SECTION_BACKGROUND = ColorScheme.DARKER_GRAY_COLOR;
+
+	/**
+	 * Width a row can use inside a section, for deciding whether a label and its control fit on one line.
+	 */
+	static final int ROW_WIDTH = 185;
 
 	private PanelComponents()
 	{
 	}
-
-	/**
-	 * Width a row can use in the narrowest card, for deciding whether a label and its control fit on one line.
-	 */
-	static final int ROW_WIDTH = 175;
 
 	/**
 	 * A label on the left and a control on the right, or the label above a full-width control when they wouldn't
@@ -45,9 +39,7 @@ final class PanelComponents
 	 */
 	static JPanel row(String label, JComponent control, String tooltip)
 	{
-		JLabel text = new JLabel(label);
-		text.setFont(FontManager.getRunescapeSmallFont());
-		text.setForeground(Color.LIGHT_GRAY);
+		JLabel text = label(label, Color.LIGHT_GRAY);
 		if (tooltip != null)
 		{
 			text.setToolTipText(tooltip);
@@ -91,38 +83,26 @@ final class PanelComponents
 		int widest = 0;
 		for (int i = 0; i < combo.getItemCount(); i++)
 		{
-			Object item = combo.getItemAt(i);
-			widest = Math.max(widest, metrics.stringWidth(String.valueOf(item)));
+			widest = Math.max(widest, metrics.stringWidth(String.valueOf(combo.getItemAt(i))));
 		}
 		// Room for the arrow button and padding
 		return widest + 30;
 	}
 
-	/**
-	 * A checkbox with its label as its own text, using the full width.
-	 */
-	static JPanel checkRow(String label, boolean value, Consumer<Boolean> onChange, String tooltip)
-	{
-		JCheckBox box = new JCheckBox(label);
-		box.setOpaque(false);
-		box.setSelected(value);
-		box.setFont(FontManager.getRunescapeSmallFont());
-		box.setForeground(Color.LIGHT_GRAY);
-		box.setToolTipText(tooltip);
-		box.addActionListener(e -> onChange.accept(box.isSelected()));
-		JPanel row = new JPanel(new BorderLayout());
-		row.setOpaque(false);
-		row.add(box, BorderLayout.CENTER);
-		return row;
-	}
-
-	static JLabel heading(String text)
+	static JLabel label(String text, Color color)
 	{
 		JLabel label = new JLabel(text);
-		label.setFont(FontManager.getRunescapeBoldFont());
-		label.setForeground(Color.WHITE);
-		label.setBorder(BorderFactory.createEmptyBorder(4, 0, 2, 0));
+		label.setFont(FontManager.getRunescapeSmallFont());
+		label.setForeground(color);
 		return label;
+	}
+
+	/**
+	 * Text that wraps to the panel's width.
+	 */
+	static JLabel note(String text, Color color)
+	{
+		return label("<html><div style='width:" + (ROW_WIDTH - 10) + "px'>" + text + "</div></html>", color);
 	}
 
 	static JButton smallButton(String text, String tooltip, Runnable action)
@@ -131,80 +111,38 @@ final class PanelComponents
 		button.setToolTipText(tooltip);
 		button.setMargin(new Insets(0, 3, 0, 3));
 		button.setFocusPainted(false);
+		button.setFont(FontManager.getRunescapeSmallFont());
 		button.addActionListener(e -> action.run());
 		return button;
 	}
 
-	static JSpinner intSpinner(int value, int min, int max, int step, IntConsumer onChange)
+	static JPanel column()
 	{
-		JSpinner spinner = new JSpinner(new SpinnerNumberModel(clamp(value, min, max), min, max, step));
-		spinner.setPreferredSize(new Dimension(64, 20));
-		spinner.addChangeListener(e -> onChange.accept(((Number) spinner.getValue()).intValue()));
-		return spinner;
-	}
-
-	/**
-	 * A text field that reports every edit.
-	 */
-	static JTextField textField(String value, Consumer<String> onChange)
-	{
-		JTextField field = new JTextField(value);
-		field.getDocument().addDocumentListener(new DocumentListener()
-		{
-			@Override
-			public void insertUpdate(DocumentEvent e)
-			{
-				onChange.accept(field.getText());
-			}
-
-			@Override
-			public void removeUpdate(DocumentEvent e)
-			{
-				onChange.accept(field.getText());
-			}
-
-			@Override
-			public void changedUpdate(DocumentEvent e)
-			{
-				onChange.accept(field.getText());
-			}
-		});
-		return field;
+		JPanel panel = new JPanel();
+		panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+		panel.setOpaque(false);
+		return panel;
 	}
 
 	/**
 	 * Lines up everything in a column on one left edge. In a vertical BoxLayout, children with different
-	 * alignments (Swing gives labels left and panels centre) are offset from each other, so text, lists and rows
-	 * would not line up. Goes through nested columns too.
+	 * alignments (Swing gives labels left and panels centre) are offset from each other. Goes through nested columns
+	 * too.
 	 */
-	static void alignLeft(java.awt.Container container)
+	static void alignLeft(Container container)
 	{
-		boolean column = container.getLayout() instanceof javax.swing.BoxLayout
-			&& ((javax.swing.BoxLayout) container.getLayout()).getAxis() == javax.swing.BoxLayout.Y_AXIS;
-		for (java.awt.Component child : container.getComponents())
+		boolean column = container.getLayout() instanceof BoxLayout
+			&& ((BoxLayout) container.getLayout()).getAxis() == BoxLayout.Y_AXIS;
+		for (Component child : container.getComponents())
 		{
-			if (column && child instanceof javax.swing.JComponent)
+			if (column && child instanceof JComponent)
 			{
-				((javax.swing.JComponent) child).setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+				((JComponent) child).setAlignmentX(Component.LEFT_ALIGNMENT);
 			}
-			if (child instanceof java.awt.Container)
+			if (child instanceof Container)
 			{
-				alignLeft((java.awt.Container) child);
+				alignLeft((Container) child);
 			}
 		}
-	}
-
-	static JPanel section()
-	{
-		JPanel panel = new JPanel();
-		panel.setLayout(new javax.swing.BoxLayout(panel, javax.swing.BoxLayout.Y_AXIS));
-		panel.setBackground(SECTION_BACKGROUND);
-		panel.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
-		return panel;
-	}
-
-	private static int clamp(int value, int min, int max)
-	{
-		return Math.max(min, Math.min(max, value));
 	}
 }

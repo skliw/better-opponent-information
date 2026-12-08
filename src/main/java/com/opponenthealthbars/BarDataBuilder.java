@@ -1,13 +1,17 @@
 package com.opponenthealthbars;
 
 import com.google.common.base.Strings;
+import java.awt.Color;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Predicate;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import net.runelite.api.Actor;
 import net.runelite.api.Client;
 import net.runelite.api.NPC;
@@ -29,6 +33,8 @@ import net.runelite.client.util.Text;
 class BarDataBuilder
 {
 	private static final String BOSS_KEY_PREFIX = "boss:";
+	// Charge bars only show a percentage, to a tenth
+	private static final int CHARGE_SCALE = 1000;
 
 	private final OpponentTracker tracker;
 	private final BossBar bossBar;
@@ -38,14 +44,19 @@ class BarDataBuilder
 	private final OpponentHealthBarsConfig config;
 	private final QueuedDamageTracker queuedDamage;
 	private final PartyQueuedDamage partyQueuedDamage;
+	private final MaxHpEstimator estimator;
+	private final ChargeTracker chargeTracker;
 
 	// Hitpoints levels looked up on the hiscores, by player name
 	private final Map<String, Integer> playerHitpoints = new HashMap<>();
 
 	@Inject
 	BarDataBuilder(OpponentTracker tracker, BossBar bossBar, NpcHitpoints hitpoints, Client client,
-		HiscoreManager hiscoreManager, OpponentHealthBarsConfig config, QueuedDamageTracker queuedDamage, PartyQueuedDamage partyQueuedDamage)
+		HiscoreManager hiscoreManager, OpponentHealthBarsConfig config, QueuedDamageTracker queuedDamage, PartyQueuedDamage partyQueuedDamage,
+		MaxHpEstimator estimator, ChargeTracker chargeTracker)
 	{
+		this.estimator = estimator;
+		this.chargeTracker = chargeTracker;
 		this.partyQueuedDamage = partyQueuedDamage;
 		this.queuedDamage = queuedDamage;
 		this.client = client;
@@ -64,7 +75,13 @@ class BarDataBuilder
 		List<BarData> bars = new ArrayList<>();
 
 		boolean bossShowing = bossBar.isShowing();
-		if (bossShowing)
+		int[] split = bossShowing ? SpecialBars.splitBossBar(bossBar.getNpcId()) : null;
+		Set<Integer> shared = bossShowing ? SpecialBars.sharedSecondBar(bossBar.getNpcId()) : null;
+		if (split != null)
+		{
+			addSplitBossBars(bars, split);
+		}
+		else if (bossShowing && shared == null)
 		{
 			bars.add(buildBossBar());
 		}
@@ -81,19 +98,82 @@ class BarDataBuilder
 				bars.add(buildPlayerBar(opponent, (Player) actor));
 				continue;
 			}
-			if (bossShowing && bossBar.isBoss((NPC) actor))
+			int id = ((NPC) actor).getId();
+			if (split != null ? id == split[0] || id == split[1] : bossShowing && bossBar.isBoss((NPC) actor))
 			{
 				// Already covered by the boss bar, with exact hitpoints
 				continue;
 			}
-			bars.add(buildOpponentBar(opponent));
+			BarData bar = buildOpponentBar(opponent);
+			if (shared != null && shared.contains(id))
+			{
+				bar = withSharedSecondBar(bar);
+			}
+			bars.add(bar);
 		}
 
 		return bars;
 	}
 
+	/**
+	 * What the player is doing to the NPCs a bar stands for: whether one is the target, has been hit, queued damage on
+	 * them, and when they were first fought.
+	 */
+	private static final class Engagement
+	{
+		boolean target;
+		boolean engaged;
+		int queued;
+		int firstTick;
+	}
+
+	private Engagement engagement(Predicate<NPC> matches)
+	{
+		Engagement e = new Engagement();
+		e.firstTick = tracker.getTickCount();
+		for (TrackedOpponent opponent : tracker.getOpponents())
+		{
+			if (!(opponent.getActor() instanceof NPC))
+			{
+				continue;
+			}
+			NPC npc = (NPC) opponent.getActor();
+			if (matches.test(npc))
+			{
+				e.target |= tracker.isCurrentTarget(npc);
+				e.engaged |= opponent.isHitByMe();
+				e.queued += queuedDamage.getQueued(npc);
+				e.firstTick = Math.min(e.firstTick, opponent.getFirstTick());
+			}
+		}
+		return e;
+	}
+
+	/**
+	 * A bar from the game's boss bar, for the NPCs that match.
+	 */
+	private BarData.BarDataBuilder hudBar(int npcId, String name, int level, Predicate<NPC> matches)
+	{
+		Engagement e = engagement(matches);
+		return BarData.builder()
+			.key(BOSS_KEY_PREFIX + npcId)
+			.npcId(npcId)
+			.name(name)
+			.combatLevel(level)
+			.boss(true)
+			.target(e.target)
+			.engaged(e.engaged)
+			.firstTick(e.firstTick)
+			.lastEngagedTick(tracker.getTickCount())
+			.queuedDamage(e.queued)
+			// Party members' damage too, even before the player has joined in
+			.partyQueued(partyQueuedDamage.partsFor(matches))
+			.hitpointsKnown(true);
+	}
+
 	private BarData buildBossBar()
 	{
+		int id = bossBar.getNpcId();
 		String name = "";
 		int level = 0;
 		NPCComposition composition = bossBar.getComposition();
@@ -104,61 +184,129 @@ class BarDataBuilder
 		}
 		if (name.isEmpty())
 		{
+			// The game's own name for the bar, for bars that stand for something other than one NPC
 			name = Text.removeTags(bossBar.getNameText());
 		}
-
-		// Look up the actual NPC, if tracked, for target / engaged / first-fought info
-		boolean target = false;
-		boolean engaged = false;
-		int queued = 0;
-		List<BarData.QueuedPart> partyQueued = new ArrayList<>();
-		int firstTick = tracker.getTickCount();
-		for (TrackedOpponent opponent : tracker.getOpponents())
+		int part = SpecialBars.partOf(id);
+		if (part != -1)
 		{
-			if (!(opponent.getActor() instanceof NPC))
+			// Fought through a part, such as Ocellus's blade: named after the part
+			NPCComposition partComposition = client.getNpcDefinition(part);
+			String partName = partComposition != null ? displayName(partComposition) : "";
+			if (!partName.isEmpty() && !"null".equalsIgnoreCase(partName))
 			{
-				continue;
+				name = partName;
 			}
-			NPC npc = (NPC) opponent.getActor();
-			if (bossBar.isBoss(npc))
+			else if (!Text.removeTags(bossBar.getNameText()).isEmpty())
 			{
-				target |= tracker.isCurrentTarget(npc);
-				engaged |= opponent.isHitByMe();
-				queued += queuedDamage.getQueued(npc);
-				partyQueued.addAll(partyQueuedDamage.partsFor(npc));
-				firstTick = Math.min(firstTick, opponent.getFirstTick());
+				name = Text.removeTags(bossBar.getNameText());
 			}
 		}
 
-		return BarData.builder()
-			.key(BOSS_KEY_PREFIX + bossBar.getNpcId())
-			.npcId(bossBar.getNpcId())
-			.name(name)
-			.combatLevel(level)
-			.currentHp(bossBar.getCurrentHp())
+		boolean gameColors = config.gameColors();
+		Color healthColor = null;
+		if (gameColors)
+		{
+			healthColor = bossBar.getSpecialHealthColor();
+			if (healthColor == null)
+			{
+				healthColor = SpecialBars.color(id);
+			}
+		}
+		Color extraColor = gameColors ? bossBar.getSpecialExtraColor() : null;
+		BarData.BarDataBuilder bar = hudBar(id, name, level, bossBar::isBoss)
+			.gameMarkers(config.gameMarkers() ? bossBar.getMarkers() : Breakpoints.NONE);
+
+		if (bossBar.getMaxHp() <= 0)
+		{
+			// Only a bar to charge (some phases): that bar is the whole bar, empty while nothing is charging
+			boolean charging = bossBar.isExtraBarShowing();
+			return bar.currentHp(charging ? bossBar.getExtraCurrent() : 0)
+				.maxHp(Math.max(1, bossBar.getExtraMax()))
+				.hitpointsEstimated(false)
+				.gameMarkers(Breakpoints.NONE)
+				.specialHealthColor(extraColor != null ? extraColor : config.extraBarColor())
+				.queuedDamage(0)
+				.partyQueued(Collections.emptyList())
+				.build();
+		}
+		boolean extra = bossBar.isExtraBarShowing();
+		return bar.currentHp(bossBar.getCurrentHp())
 			.maxHp(bossBar.getMaxHp())
-			.hitpointsKnown(true)
-			.boss(true)
-			.target(target)
-			.engaged(engaged)
-			.firstTick(firstTick)
-			.lastEngagedTick(tracker.getTickCount())
-			.extraCurrent(bossBar.isExtraBarShowing() ? bossBar.getExtraCurrent() : 0)
-			.extraMax(bossBar.isExtraBarShowing() ? bossBar.getExtraMax() : 0)
-			.queuedDamage(queued)
-			.partyQueued(partyQueued)
+			.extraCurrent(extra ? bossBar.getExtraCurrent() : 0)
+			.extraMax(extra ? bossBar.getExtraMax() : 0)
+			.specialHealthColor(healthColor)
+			.specialExtraColor(extraColor)
+			.build();
+	}
+
+	/**
+	 * Some encounters put two NPCs on the game's boss bar: one's health as the bar and the other's as the second bar.
+	 * They get a bar each.
+	 */
+	private void addSplitBossBars(List<BarData> bars, int[] split)
+	{
+		boolean gameColors = config.gameColors();
+		Color mainColor = gameColors ? bossBar.getSpecialHealthColor() : null;
+		Color extraColor = gameColors ? bossBar.getSpecialExtraColor() : null;
+		bars.add(splitBar(split[0], bossBar.getCurrentHp(), bossBar.getMaxHp(), mainColor));
+		if (bossBar.isExtraBarShowing())
+		{
+			bars.add(splitBar(split[1], bossBar.getExtraCurrent(), bossBar.getExtraMax(), extraColor));
+		}
+	}
+
+	private BarData splitBar(int npcId, int current, int max, Color color)
+	{
+		NPCComposition composition = client.getNpcDefinition(npcId);
+		String name = composition != null ? displayName(composition) : "";
+		int level = composition != null ? composition.getCombatLevel() : 0;
+		return hudBar(npcId, name, level, npc -> npc.getId() == npcId)
+			.currentHp(current)
+			.maxHp(Math.max(1, max))
+			.specialHealthColor(color != null ? color : config.gameColors() ? SpecialBars.color(npcId) : null)
+			.build();
+	}
+
+	/**
+	 * The boss bar's second bar on an NPC's bar, such as the Dagon'hai's Ritual Stability on the Elder and the Monks.
+	 */
+	private BarData withSharedSecondBar(BarData bar)
+	{
+		if (!bossBar.isExtraBarShowing())
+		{
+			return bar;
+		}
+		return bar.toBuilder()
+			.extraCurrent(bossBar.getExtraCurrent())
+			.extraMax(bossBar.getExtraMax())
+			.specialExtraColor(config.gameColors() ? bossBar.getSpecialExtraColor() : null)
 			.build();
 	}
 
 	private BarData buildOpponentBar(TrackedOpponent opponent)
 	{
 		NPC npc = (NPC) opponent.getActor();
-		Integer knownMax = hitpoints.maxHp(npc);
+		if (SpecialBars.isCharge(npc.getId()))
+		{
+			return buildChargeBar(opponent, npc);
+		}
+		// A bar measuring something else, such as ice, only gives a percentage
+		Integer knownMax = SpecialBars.isMeter(npc.getId()) ? null : hitpoints.maxHp(npc);
+		// No hitpoints from RuneLite: an estimate from the hits it has taken, once there is a good one
+		boolean estimated = false;
+		if (knownMax == null && !SpecialBars.isMeter(npc.getId()))
+		{
+			knownMax = estimator.maxHp(npc);
+			estimated = knownMax != null;
+		}
 		boolean known = knownMax != null && knownMax > 0;
 
 		int current;
 		int max;
-		if (opponent.checkDead(System.currentTimeMillis()))
+		// A bar measuring something else never means the NPC has died: the game even marks some, such as Ezekiel's
+		// swords, as dead all along because they have no hitpoints
+		if (!SpecialBars.isMeter(npc.getId()) && opponent.checkDead(System.currentTimeMillis(), true))
 		{
 			current = 0;
 			max = known ? knownMax : 1;
@@ -207,6 +355,8 @@ class BarDataBuilder
 			.currentHp(current)
 			.maxHp(max)
 			.hitpointsKnown(known)
+			.hitpointsEstimated(estimated)
+			.specialHealthColor(specialColor(npc.getId()))
 			.boss(KnownBosses.isBoss(npc))
 			.target(tracker.isCurrentTarget(npc))
 			.partyFighting(opponent.isPartyFighting())
@@ -216,87 +366,49 @@ class BarDataBuilder
 			.queuedDamage(queuedDamage.getQueued(opponent.getActor()))
 			.partyQueued(partyQueuedDamage.partsFor(npc))
 			.firstTick(opponent.getFirstTick())
-			.nearby(opponent.isNearby())
 			.lastEngagedTick(opponent.getLastEngagedTick())
 			.build();
 	}
 
 	/**
-	 * A bar for an NPC's nameplate. Uses the boss bar's exact HP when it is the boss, else the game's overhead health
-	 * bar as last seen.
-	 *
-	 * @param ratio the last health ratio seen, or -1 if the game never showed its health bar
-	 * @param scale the matching health scale
-	 * @param dead true once the NPC has died; its bar then stays empty, whatever the game shows next
+	 * A bar that charges as the NPC is hit, such as Ezekiel's swords: the charge added up from hits, or the game's own
+	 * charge bar once it shows, whichever is further along.
 	 */
-	BarData buildNameplate(NPC npc, int ratio, int scale, boolean dead)
+	private BarData buildChargeBar(TrackedOpponent opponent, NPC npc)
 	{
-		BarData built = buildNameplateAlive(npc, ratio, scale);
-		return dead ? built.toBuilder().currentHp(0).queuedDamage(0).partyQueued(java.util.Collections.emptyList()).build() : built;
-	}
-
-	private BarData buildNameplateAlive(NPC npc, int ratio, int scale)
-	{
-		TrackedOpponent opponent = tracker.get(npc);
-		BarData.BarDataBuilder bar = BarData.builder()
+		double own = chargeTracker.fraction(npc);
+		double game = opponent.hasHealthSample() && opponent.getLastScale() > 0
+			? opponent.getLastRatio() / (double) opponent.getLastScale() : 0;
+		double fraction = Math.max(0, Math.max(own, game));
+		return BarData.builder()
 			.key(npc)
 			.npcId(npc.getId())
 			.name(displayName(npc))
 			.combatLevel(npc.getCombatLevel())
+			.currentHp((int) Math.round(fraction * CHARGE_SCALE))
+			.maxHp(CHARGE_SCALE)
+			.hitpointsKnown(false)
+			.specialHealthColor(specialColor(npc.getId()))
 			.boss(KnownBosses.isBoss(npc))
 			.target(tracker.isCurrentTarget(npc))
-			.engaged(opponent != null && opponent.isHitByMe())
-			.queuedDamage(queuedDamage.getQueued(npc))
-			.partyQueued(partyQueuedDamage.partsFor(npc));
+			.partyFighting(opponent.isPartyFighting())
+			.engaged(opponent.isHitByMe())
+			.firstTick(opponent.getFirstTick())
+			.lastEngagedTick(opponent.getLastEngagedTick())
+			.build();
+	}
 
-		if (bossBar.isShowing() && bossBar.isBoss(npc))
+	/**
+	 * @return the colour the game gives this NPC's overhead bar, if it's a special one and game colours are on
+	 */
+	private Color specialColor(int npcId)
+	{
+		if (!config.gameColors())
 		{
-			return bar.currentHp(bossBar.getCurrentHp())
-				.maxHp(bossBar.getMaxHp())
-				.hitpointsKnown(true)
-				.boss(true)
-				.build();
+			return null;
 		}
-
-		Integer knownMax = hitpoints.maxHp(npc);
-		boolean known = knownMax != null && knownMax > 0;
-		int current;
-		int max;
-		if (npc.isDead())
-		{
-			max = known ? knownMax : 1;
-			current = 0;
-		}
-		else if (known && hitpoints.tobCurrentHp(npc, knownMax) >= 0)
-		{
-			max = knownMax;
-			current = hitpoints.tobCurrentHp(npc, knownMax);
-		}
-		else if (scale <= 0 || ratio < 0)
-		{
-			max = known ? knownMax : 1;
-			current = max;
-		}
-		else if (known)
-		{
-			max = knownMax;
-			current = HealthMath.estimateHealth(ratio, scale, max);
-		}
-		else if (hitpoints.tobPermille(npc) >= 0)
-		{
-			max = 1000;
-			current = hitpoints.tobPermille(npc);
-		}
-		else
-		{
-			max = scale;
-			current = ratio;
-		}
-		if (known && !npc.isDead() && hitpoints.tobCurrentHp(npc, knownMax) < 0)
-		{
-			current = Math.min(max, Math.max(0, current - queuedDamage.getLanded(npc)));
-		}
-		return bar.currentHp(current).maxHp(max).hitpointsKnown(known).build();
+		Color color = SpecialBars.color(npcId);
+		return color == null && SpecialBars.isCharge(npcId) ? config.extraBarColor() : color;
 	}
 
 	private BarData buildPlayerBar(TrackedOpponent opponent, Player player)

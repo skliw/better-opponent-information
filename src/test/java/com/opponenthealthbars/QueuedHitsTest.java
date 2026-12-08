@@ -141,24 +141,4 @@ public class QueuedHitsTest
 		assertEquals(1.275, XpMultipliers.snap(1.27), 1e-9);
 		assertEquals(1.0, XpMultipliers.snap(0.99), 1e-9);
 	}
-
-	@Test
-	public void showsNearbyOnlyForNamedMembersWithTheOption()
-	{
-		HpGroup group = new HpGroup();
-		GroupMember named = new GroupMember();
-		named.setName("Inert guardian");
-		named.setShowNearby(true);
-		GroupMember rule = new GroupMember();
-		rule.setMatch(MemberMatch.ANY_OTHER);
-		rule.setShowNearby(true);
-		group.getMembers().add(named);
-		group.getMembers().add(rule);
-		List<HpGroup> groups = java.util.Collections.singletonList(group);
-
-		assertTrue(GroupAssigner.showsNearby(groups, "inert guardian"));
-		assertTrue(!GroupAssigner.showsNearby(groups, "Goblin"));
-		group.setEnabled(false);
-		assertTrue(!GroupAssigner.showsNearby(groups, "inert guardian"));
-	}
 }

@@ -13,7 +13,7 @@ interface BarRenderer
 	int MAX_EXTRA_BAR_PERCENT = 60;
 
 	/**
-	 * @param bounds where to draw, already sized by the group's frame. If the bar has an extra bar, the bottom
+	 * @param bounds where to draw, already sized by the frame. If the bar has an extra bar, the bottom
 	 * {@link #extraBarHeight} pixels are for it.
 	 * @param breakpoints ascending fractions between 0 and 1 to split the bar at; may be empty
 	 */

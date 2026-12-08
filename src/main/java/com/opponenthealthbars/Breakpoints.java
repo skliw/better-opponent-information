@@ -7,8 +7,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Parses breakpoint lists: per-opponent lines such as {@code "Alchemical Hydra: 75, 50, 25"}, or a bare list of
- * percentages such as {@code "75, 50, 25"}.
+ * Parses breakpoint lists: per-opponent lines such as {@code "Alchemical Hydra: 75, 50, 25"}, where the opponent is a
+ * name or an NPC ID ({@code "8615: 50"}), or a bare list of percentages such as {@code "75, 50, 25"}.
  */
 final class Breakpoints
 {
@@ -79,6 +79,24 @@ final class Breakpoints
 		float[] sorted = Arrays.copyOf(values, count);
 		Arrays.sort(sorted);
 		return sorted;
+	}
+
+	/**
+	 * @return the breakpoints for an opponent: the line for its NPC ID if there is one, so a single phase of a boss
+	 * can have its own, else the line for its name; none if neither is listed
+	 */
+	static float[] find(Map<String, float[]> breakpoints, int npcId, String name)
+	{
+		if (npcId > 0)
+		{
+			float[] byId = breakpoints.get(Integer.toString(npcId));
+			if (byId != null)
+			{
+				return byId;
+			}
+		}
+		float[] byName = name == null ? null : breakpoints.get(normalizeName(name));
+		return byName != null ? byName : NONE;
 	}
 
 	static String normalizeName(String name)

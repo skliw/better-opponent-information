@@ -1,5 +1,6 @@
 package com.opponenthealthbars;
 
+import java.awt.Color;
 import java.util.Collections;
 import java.util.List;
 import lombok.Builder;
@@ -22,6 +23,8 @@ class BarData
 	int maxHp;
 	/** False when only a percentage is known. */
 	boolean hitpointsKnown;
+	/** The max HP is worked out from the hits it has taken, so the numbers are close but not exact. */
+	boolean hitpointsEstimated;
 	/** On the game's boss bar. */
 	boolean boss;
 	/** Another player (PvP). */
@@ -40,11 +43,16 @@ class BarData
 	int lastEngagedTick;
 	/** When the opponent died, in milliseconds; 0 while alive. */
 	long diedAt;
-	/** Shown because a group wants it while nearby; never times out. */
-	boolean nearby;
 	/** The game's extra boss bar (such as a charge bar); 0 max when there is none. */
 	int extraCurrent;
 	int extraMax;
+	/** A colour the game gives this opponent's health, such as blue for a shield; null for the usual colour. */
+	Color specialHealthColor;
+	/** A colour the game gives the extra bar; null for the usual colour. */
+	Color specialExtraColor;
+	/** Dividers the game draws on the boss bar, as ascending fractions. */
+	@Builder.Default
+	float[] gameMarkers = Breakpoints.NONE;
 	/** Damage the player has dealt that hasn't landed yet. */
 	int queuedDamage;
 	/** Party members' damage that hasn't landed yet, one part per member. */

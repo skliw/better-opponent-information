@@ -4,7 +4,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 /**
- * What a nameplate or bar does when its opponent dies.
+ * What a bar does when its opponent dies.
  */
 @Getter
 @RequiredArgsConstructor

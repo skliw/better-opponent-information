@@ -159,7 +159,9 @@ final class BarText
 			case QUEUED:
 				return "";
 			default:
-				return hitpoints(hpDisplay, bar.getCurrentHp(), bar.getMaxHp(), bar.isHitpointsKnown());
+				String hp = hitpoints(hpDisplay, bar.getCurrentHp(), bar.getMaxHp(), bar.isHitpointsKnown());
+				// Estimated numbers are marked as approximate; a percentage is the game's own
+				return bar.isHitpointsEstimated() && hpDisplay != HpDisplay.PERCENTAGE && !hp.isEmpty() ? "~" + hp : hp;
 		}
 	}
 

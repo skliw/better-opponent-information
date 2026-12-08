@@ -2,15 +2,16 @@ package com.opponenthealthbars;
 
 import java.awt.Color;
 import lombok.Getter;
+import net.runelite.client.config.ConfigManager;
 
 /**
- * One-click presets that set a bar's shape, colour mode, colours, border and text shadow. Applying a theme changes
+ * One-click presets that set the bars' shape, colour mode, colours, border and text shadow. Applying a theme changes
  * those settings once; they can be tweaked afterwards.
  * <p>
- * Classic is the game's own look; the others are designed for this plugin.
+ * Classic is the plugin's default look; the others are designed for this plugin.
  */
 @Getter
-public enum Theme
+enum Theme
 {
 	CLASSIC("Classic", BarShape.OLD_SCHOOL, ColorMode.SOLID,
 		new Color(0, 146, 54, 230), new Color(220, 30, 30), new Color(102, 15, 16, 230), new Color(0, 0, 0, 230), 1,
@@ -31,7 +32,7 @@ public enum Theme
 	RETRO("Retro", BarShape.SLIM, ColorMode.SOLID,
 		new Color(56, 208, 48), new Color(232, 40, 24), new Color(16, 16, 32, 235), new Color(248, 248, 248), 2,
 		new Color(252, 216, 0), new Color(60, 188, 252), Color.WHITE, true),
-	ORNATE("Ornate fantasy", BarShape.MODERN, ColorMode.GRADIENT,
+	ORNATE("Ornate", BarShape.MODERN, ColorMode.GRADIENT,
 		new Color(60, 180, 90), new Color(200, 40, 40), new Color(28, 28, 43, 230), new Color(212, 175, 55), 2,
 		new Color(255, 215, 0), new Color(120, 160, 255), new Color(255, 245, 210), true),
 	/** Violet plasma fading to pink, in segments. */
@@ -76,20 +77,21 @@ public enum Theme
 	}
 
 	/**
-	 * Writes this theme into a group's or bar's overrides.
+	 * Saves this theme's values into the settings.
 	 */
-	void applyTo(BarOverrides overrides)
+	void apply(ConfigManager configManager)
 	{
-		overrides.setShape(shape);
-		overrides.setColorMode(colorMode);
-		overrides.setHealthColor(health.getRGB());
-		overrides.setLowHealthColor(lowHealth.getRGB());
-		overrides.setBackgroundColor(missing.getRGB());
-		overrides.setBorderColor(border.getRGB());
-		overrides.setBorderWidth(borderWidth);
-		overrides.setQueuedColor(queued.getRGB());
-		overrides.setExtraBarColor(extra.getRGB());
-		overrides.setTextColor(text.getRGB());
-		overrides.setTextShadow(textShadow);
+		String group = OpponentHealthBarsConfig.GROUP;
+		configManager.setConfiguration(group, "shape", shape);
+		configManager.setConfiguration(group, "colorMode", colorMode);
+		configManager.setConfiguration(group, "healthColor", health);
+		configManager.setConfiguration(group, "lowHealthColor", lowHealth);
+		configManager.setConfiguration(group, "backgroundColor", missing);
+		configManager.setConfiguration(group, "borderColor", border);
+		configManager.setConfiguration(group, "borderWidth", borderWidth);
+		configManager.setConfiguration(group, "queuedDamageColor", queued);
+		configManager.setConfiguration(group, "extraBarColor", extra);
+		configManager.setConfiguration(group, "textColor", text);
+		configManager.setConfiguration(group, "textShadow", textShadow);
 	}
 }

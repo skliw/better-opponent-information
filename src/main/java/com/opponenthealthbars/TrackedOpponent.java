@@ -1,11 +1,14 @@
 package com.opponenthealthbars;
 
 import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Actor;
+import net.runelite.api.NPC;
 
 /**
  * Something the player is fighting (an NPC, or a player in PvP), and what is known about its health.
  */
+@Slf4j
 @Getter
 class TrackedOpponent
 {
@@ -16,13 +19,11 @@ class TrackedOpponent
 	private int lastEngagedTick;
 	/** True once the player has landed a hitsplat on it. */
 	private boolean hitByMe;
-	/** Named in a group as "show while nearby": shows without a fight and stays until it despawns. */
-	private boolean nearby;
 	/** True once an attack has happened between the player and this opponent, so its bar can show. */
 	private boolean attacked;
 	/** True once the player has been part of this fight; false for an opponent tracked only because a party member is fighting it. */
 	private boolean mine;
-	/** A party member is fighting it (only tracked when "Show what my party is fighting" is on). */
+	/** A party member is fighting it (only tracked when "Party's opponents" is on). */
 	private boolean partyFighting;
 	// Last overhead health bar seen; the game hides it a few seconds after each hit
 	private int lastRatio = -1;
@@ -47,11 +48,6 @@ class TrackedOpponent
 		hitByMe = true;
 	}
 
-	void setNearby(boolean nearby)
-	{
-		this.nearby = nearby;
-	}
-
 	void markAttacked()
 	{
 		attacked = true;
@@ -68,12 +64,11 @@ class TrackedOpponent
 	}
 
 	/**
-	 * @return true once the bar should show: after an attack, once the game has shown its health bar, or right away
-	 * for an opponent shown while nearby
+	 * @return true once the bar should show: after an attack, once the game has shown its health bar
 	 */
 	boolean isShowable()
 	{
-		return nearby || attacked || hasHealthSample();
+		return attacked || hasHealthSample();
 	}
 
 	/**
@@ -85,20 +80,37 @@ class TrackedOpponent
 		int ratio = actor.getHealthRatio();
 		if (scale > 0 && ratio >= 0)
 		{
+			if (log.isDebugEnabled() && (scale != lastScale || ratio != lastRatio) && actor instanceof NPC)
+			{
+				log.debug("Overhead bar: {} (id {}) {}/{}", actor.getName(), ((NPC) actor).getId(), ratio, scale);
+			}
 			lastScale = scale;
 			lastRatio = ratio;
+			if (diedAt != 0 && ratio > 0 && !actor.isDead())
+			{
+				// It only sat at zero for a while, as some bosses do while stunned or between phases: it's still alive
+				diedAt = 0;
+			}
 		}
 	}
 
 	/**
 	 * Remember that this opponent has died, the first time it is seen dead: the game says so, or its health bar shows
-	 * zero. Later health bar updates can't bring it back.
+	 * zero. It comes back to life if its health bar later shows more than zero.
 	 *
 	 * @return true if it has died
 	 */
 	boolean checkDead(long now)
 	{
-		if (diedAt == 0 && (actor.isDead() || lastScale > 0 && lastRatio == 0))
+		return checkDead(now, true);
+	}
+
+	/**
+	 * @param emptyMeansDead false for bars that can sit empty while the NPC is alive, such as a charge bar
+	 */
+	boolean checkDead(long now, boolean emptyMeansDead)
+	{
+		if (diedAt == 0 && (actor.isDead() || emptyMeansDead && lastScale > 0 && lastRatio == 0))
 		{
 			diedAt = now;
 		}

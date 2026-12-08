@@ -19,30 +19,6 @@ public class StylesTest
 	}
 
 	@Test
-	public void themeFillsOverrides()
-	{
-		BarOverrides overrides = new BarOverrides();
-		Theme.NEON.applyTo(overrides);
-		assertEquals(BarShape.SEGMENTED, overrides.getShape());
-		assertEquals(Integer.valueOf(Theme.NEON.getHealth().getRGB()), overrides.getHealthColor());
-		assertEquals(Integer.valueOf(1), overrides.getBorderWidth());
-	}
-
-	@Test
-	public void themes()
-	{
-		assertEquals(7, Theme.values().length);
-		assertEquals(Theme.CLASSIC, Theme.values()[0]);
-		BarOverrides overrides = new BarOverrides();
-		Theme.RETRO.applyTo(overrides);
-		assertEquals(BarShape.SLIM, overrides.getShape());
-		assertEquals(Integer.valueOf(2), overrides.getBorderWidth());
-		// Dark text on a pale bar reads better without a shadow
-		Theme.LIGHT.applyTo(overrides);
-		assertEquals(Boolean.FALSE, overrides.getTextShadow());
-	}
-
-	@Test
 	public void partyColors()
 	{
 		BarAppearance perMember = BarAppearance.builder().build();
@@ -50,9 +26,5 @@ public class StylesTest
 		assertEquals(PartyColors.PALETTE[0], perMember.partyColor(PartyColors.PALETTE.length));
 		BarAppearance one = BarAppearance.builder().partyColor(Color.CYAN).build();
 		assertEquals(Color.CYAN, one.partyColor(3));
-		// A group or bar can set one colour on top of a colour per member
-		BarOverrides overrides = new BarOverrides();
-		overrides.setPartyColor(Color.RED.getRGB());
-		assertEquals(Color.RED, perMember.with(overrides).partyColor(0));
 	}
 }

@@ -8,7 +8,7 @@ import lombok.RequiredArgsConstructor;
 public enum SortMode
 {
 	BOSSES_FIRST("Bosses first"),
-	CURRENT_TARGET_FIRST("Current target first"),
+	CURRENT_TARGET_FIRST("Target first"),
 	MOST_RECENT("Most recent"),
 	LOWEST_HP("Lowest HP"),
 	HIGHEST_HP("Highest HP");

@@ -165,11 +165,6 @@ class OpponentTracker
 				// boss is focusing
 				opponent.engage(tickCount);
 			}
-			else if (opponent.isNearby())
-			{
-				// Shown while nearby: stays until it despawns
-				continue;
-			}
 			else if (tickCount - opponent.getLastEngagedTick() > hideAfterTicks)
 			{
 				it.remove();
@@ -182,20 +177,6 @@ class OpponentTracker
 		for (TrackedOpponent opponent : opponents.values())
 		{
 			opponent.sampleHealth();
-		}
-	}
-
-	/**
-	 * Mark an NPC as shown while nearby (named in a group with that option), or no longer. One that stops being
-	 * nearby-shown times out like any other opponent.
-	 */
-	void setNearby(NPC npc, boolean nearby)
-	{
-		TrackedOpponent opponent = nearby ? track(npc) : opponents.get(npc);
-		if (opponent != null && opponent.isNearby() != nearby)
-		{
-			opponent.setNearby(nearby);
-			opponent.engage(tickCount);
 		}
 	}
 
@@ -231,7 +212,7 @@ class OpponentTracker
 		return local != null && local.getInteracting() == actor;
 	}
 
-	TrackedOpponent get(Actor actor)
+	private TrackedOpponent get(Actor actor)
 	{
 		return actor == null ? null : opponents.get(actor);
 	}
@@ -291,6 +272,10 @@ class OpponentTracker
 	 */
 	static boolean isAttackable(NPC npc)
 	{
+		if (SpecialBars.isFightable(npc.getId()))
+		{
+			return true;
+		}
 		NPCComposition composition = npc.getTransformedComposition();
 		if (composition == null)
 		{

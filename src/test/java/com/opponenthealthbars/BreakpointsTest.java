@@ -31,4 +31,14 @@ public class BreakpointsTest
 		assertArrayEquals(new float[]{0.25f, 0.75f}, Breakpoints.parseValues("75, x, 25%, 120"), 1e-6f);
 		assertArrayEquals(Breakpoints.NONE, Breakpoints.parseValues("  "), 0f);
 	}
+
+	@Test
+	public void npcIdPicksOutOnePhase()
+	{
+		Map<String, float[]> parsed = Breakpoints.parse("Ocellus: 50\n12345: 75, 25");
+		assertArrayEquals(new float[]{0.25f, 0.75f}, Breakpoints.find(parsed, 12345, "Ocellus"), 1e-6f);
+		assertArrayEquals(new float[]{0.5f}, Breakpoints.find(parsed, 999, "Ocellus"), 1e-6f);
+		assertArrayEquals(Breakpoints.NONE, Breakpoints.find(parsed, 999, "Vorkath"), 0f);
+		assertArrayEquals(Breakpoints.NONE, Breakpoints.find(parsed, -1, null), 0f);
+	}
 }

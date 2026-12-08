@@ -127,19 +127,10 @@ final class BarTextPainter
 	}
 
 	/**
-	 * @param overflow let text run past the bar's ends, centred on it, instead of shortening or hiding it. For
-	 * nameplates, which are narrow and have room around them.
-	 */
-	static void paint(Graphics2D g, Rectangle bar, BarData data, BarAppearance appearance, boolean overflow)
-	{
-		paint(g, bar, data, appearance, overflow, false);
-	}
-
-	/**
 	 * @param shrink make a row's text smaller, down to the smallest size, when it doesn't fit, before shortening or
 	 * hiding anything
 	 */
-	static void paint(Graphics2D g, Rectangle bar, BarData data, BarAppearance appearance, boolean overflow,
+	static void paint(Graphics2D g, Rectangle bar, BarData data, BarAppearance appearance,
 		boolean shrink)
 	{
 		// The game's fonts are pixel fonts and look best without smoothing; installed fonts need it
@@ -153,8 +144,8 @@ final class BarTextPainter
 		{
 			for (TextPosition.Row row : ROWS)
 			{
-				BarAppearance rowAppearance = shrink && !overflow ? shrunk(g, bar, data, appearance, row) : appearance;
-				paintRow(g, bar, data, rowAppearance, row, overflow);
+				BarAppearance rowAppearance = shrink ? shrunk(g, bar, data, appearance, row) : appearance;
+				paintRow(g, bar, data, rowAppearance, row);
 			}
 		}
 		finally
@@ -268,7 +259,7 @@ final class BarTextPainter
 	}
 
 	private static void paintRow(Graphics2D g, Rectangle bar, BarData data, BarAppearance appearance,
-		TextPosition.Row row, boolean overflow)
+		TextPosition.Row row)
 	{
 		Map<BarText.Field, String> texts = new EnumMap<>(BarText.Field.class);
 		int ascent = 0;
@@ -277,7 +268,7 @@ final class BarTextPainter
 		for (Map.Entry<BarText.Field, String> entry : rowTexts(data, appearance, row).entrySet())
 		{
 			FontMetrics fm = g.getFontMetrics(font(appearance, appearance.textSize(entry.getKey())));
-			if (row == TextPosition.Row.INSIDE && !overflow && fm.getAscent() > inner + 2)
+			if (row == TextPosition.Row.INSIDE && fm.getAscent() > inner + 2)
 			{
 				// Too big for the bar: hide it rather than squash it
 				continue;
@@ -307,15 +298,6 @@ final class BarTextPainter
 		int padding = padding(appearance, row);
 		int x = bar.x + padding;
 		int width = bar.width - padding * 2;
-		if (overflow)
-		{
-			int needed = neededWidth(columnWidths(g, texts.keySet(), texts, appearance));
-			if (needed > width)
-			{
-				x = bar.x + (bar.width - needed) / 2;
-				width = needed;
-			}
-		}
 		paintRow(g, data, texts, x, width, baseline, appearance);
 	}
 

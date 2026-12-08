@@ -5,10 +5,10 @@ import java.util.List;
 import lombok.Value;
 
 /**
- * Size math for a group's frame.
+ * Size math for the bars' frame.
  * <p>
  * A frame reserves a list of slots stacked with fixed spacing. Each slot holds one bar plus optional text lines
- * above and below it. A bar's height is the group's unit height times the bar's weight, so resizing the frame
+ * above and below it. A bar's height is the unit height times the bar's weight, so resizing the frame
  * changes the unit and every bar scales together. Text rows have a fixed height from their text size.
  */
 final class FrameLayout
@@ -88,22 +88,6 @@ final class FrameLayout
 	static int frameWidth(int width)
 	{
 		return clamp(width, MIN_BAR_WIDTH, MAX_BAR_WIDTH);
-	}
-
-	/**
-	 * @return the x offset of a bar of the given width inside the frame
-	 */
-	static int barX(int frameWidth, int barWidth, BarAlignment alignment)
-	{
-		switch (alignment)
-		{
-			case LEFT:
-				return 0;
-			case RIGHT:
-				return frameWidth - barWidth;
-			default:
-				return (frameWidth - barWidth) / 2;
-		}
 	}
 
 	private static int clamp(int value, int min, int max)

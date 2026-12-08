@@ -9,6 +9,7 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -18,7 +19,6 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
-import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -27,8 +27,8 @@ import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
 
 /**
- * Places the name, HP, queued damage, level and hit marker around a bar: pick a field, then click one of nine spots above, inside or
- * below a drawn bar. Replaces five dropdowns of ten options.
+ * Places the name, HP, queued damage, level and hit marker around a bar: pick a field, then click one of nine spots
+ * above, inside or below a drawn bar. Replaces five dropdowns of ten options.
  */
 class TextPositionPicker extends JPanel
 {
@@ -39,32 +39,24 @@ class TextPositionPicker extends JPanel
 	};
 	private static final Color SELECTED = new Color(255, 200, 0);
 	// Chip order: most used first
-	private static final BarText.Field[] FIELDS = {BarText.Field.NAME, BarText.Field.HP, BarText.Field.QUEUED, BarText.Field.LEVEL,
-		BarText.Field.MARKER};
+	private static final BarText.Field[] FIELDS = {BarText.Field.NAME, BarText.Field.HP, BarText.Field.QUEUED,
+		BarText.Field.LEVEL, BarText.Field.MARKER};
 
-	private final Function<BarText.Field, TextPosition> own;
-	private final Function<BarText.Field, TextPosition> inherited;
+	private final Function<BarText.Field, TextPosition> get;
 	private final BiConsumer<BarText.Field, TextPosition> set;
-	private final Runnable changed;
 	private final Map<BarText.Field, JToggleButton> chips = new EnumMap<>(BarText.Field.class);
 	private final JLabel status = new JLabel();
 	private final Grid grid = new Grid();
-	private final JButton defaultButton;
 	private BarText.Field selected = BarText.Field.NAME;
 
 	/**
-	 * @param own the field's own setting, or null for Default
-	 * @param inherited the position a field gets when left at Default
-	 * @param set saves a field's position; null means Default
-	 * @param changed told after every change, to update "changed" markers
+	 * @param get a field's saved position
+	 * @param set saves a field's position
 	 */
-	TextPositionPicker(Function<BarText.Field, TextPosition> own, Function<BarText.Field, TextPosition> inherited,
-		BiConsumer<BarText.Field, TextPosition> set, Runnable changed)
+	TextPositionPicker(Function<BarText.Field, TextPosition> get, BiConsumer<BarText.Field, TextPosition> set)
 	{
-		this.own = own;
-		this.inherited = inherited;
+		this.get = get;
 		this.set = set;
-		this.changed = changed;
 
 		setLayout(new BorderLayout(0, 3));
 		setOpaque(false);
@@ -77,7 +69,7 @@ class TextPositionPicker extends JPanel
 		{
 			JToggleButton chip = new JToggleButton(chipLabel(field));
 			chip.setFocusPainted(false);
-			chip.setMargin(new java.awt.Insets(0, 2, 0, 2));
+			chip.setMargin(new Insets(0, 2, 0, 2));
 			chip.setFont(FontManager.getRunescapeSmallFont());
 			chip.setToolTipText(fieldName(field) + ": choose this, then click a spot on the bar");
 			chip.addActionListener(e ->
@@ -94,18 +86,15 @@ class TextPositionPicker extends JPanel
 
 		add(grid, BorderLayout.CENTER);
 
-		// The status line gets its own line, so it isn't cut off by the buttons
-		JPanel bottom = new JPanel(new BorderLayout(0, 2));
+		JPanel bottom = new JPanel(new BorderLayout(4, 0));
 		bottom.setOpaque(false);
 		status.setFont(FontManager.getRunescapeSmallFont());
 		status.setForeground(Color.LIGHT_GRAY);
-		bottom.add(status, BorderLayout.NORTH);
-		JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 1, 0));
+		bottom.add(status, BorderLayout.CENTER);
+		JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
 		buttons.setOpaque(false);
 		buttons.add(PanelComponents.smallButton("Hide", "Don't show this text", () -> choose(TextPosition.HIDDEN)));
-		defaultButton = PanelComponents.smallButton("Default", "Use the position from the level above", () -> choose(null));
-		buttons.add(defaultButton);
-		bottom.add(buttons, BorderLayout.SOUTH);
+		bottom.add(buttons, BorderLayout.EAST);
 		add(bottom, BorderLayout.SOUTH);
 
 		refresh();
@@ -115,43 +104,13 @@ class TextPositionPicker extends JPanel
 	{
 		set.accept(selected, position);
 		refresh();
-		changed.run();
 	}
 
-	/** Re-read every field, after a reset from outside. */
+	/** Re-read every field, after a change from outside. */
 	void refresh()
 	{
-		TextPosition mine = own.apply(selected);
-		TextPosition effective = effective(selected);
-		status.setText("<html>" + fieldName(selected) + ": " + effective
-			+ (mine == null ? " <font color='#999999'>(default)</font>" : "") + "</html>");
-		defaultButton.setEnabled(mine != null);
-		for (Map.Entry<BarText.Field, JToggleButton> entry : chips.entrySet())
-		{
-			boolean set = own.apply(entry.getKey()) != null;
-			entry.getValue().setForeground(set ? SELECTED : Color.WHITE);
-		}
+		status.setText(fieldName(selected) + ": " + get.apply(selected));
 		grid.repaint();
-	}
-
-	/** @return how many fields have their own position */
-	int changedCount()
-	{
-		int count = 0;
-		for (BarText.Field field : FIELDS)
-		{
-			if (own.apply(field) != null)
-			{
-				count++;
-			}
-		}
-		return count;
-	}
-
-	private TextPosition effective(BarText.Field field)
-	{
-		TextPosition mine = own.apply(field);
-		return mine != null ? mine : inherited.apply(field);
 	}
 
 	static String chipLabel(BarText.Field field)
@@ -176,9 +135,9 @@ class TextPositionPicker extends JPanel
 		switch (field)
 		{
 			case QUEUED:
-				return "Queued damage";
+				return "Queued";
 			case MARKER:
-				return "Hit marker (*)";
+				return "Marker";
 			case LEVEL:
 				return "Level";
 			case HP:
@@ -219,7 +178,7 @@ class TextPositionPicker extends JPanel
 			{
 				g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 				int w = getWidth();
-				g2.setColor(ColorScheme.DARKER_GRAY_COLOR);
+				g2.setColor(ColorScheme.DARK_GRAY_COLOR);
 				g2.fillRect(0, 0, w, getHeight());
 
 				// The bar in the middle row
@@ -265,7 +224,7 @@ class TextPositionPicker extends JPanel
 			boolean hasSelected = false;
 			for (BarText.Field field : FIELDS)
 			{
-				if (effective(field) == position)
+				if (get.apply(field) == position)
 				{
 					if (text.length() > 0)
 					{

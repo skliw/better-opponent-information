@@ -67,13 +67,4 @@ public class FrameLayoutTest
 		assertEquals(FrameLayout.MIN_BAR_HEIGHT, FrameLayout.unitHeight(5, 2, Collections.nCopies(4, PLAIN)));
 		assertEquals(FrameLayout.MIN_BAR_HEIGHT, FrameLayout.barHeight(4, 0.25));
 	}
-
-	@Test
-	public void alignment()
-	{
-		assertEquals(0, FrameLayout.barX(200, 140, BarAlignment.LEFT));
-		assertEquals(30, FrameLayout.barX(200, 140, BarAlignment.CENTER));
-		assertEquals(60, FrameLayout.barX(200, 140, BarAlignment.RIGHT));
-		assertEquals(140, FrameLayout.barWidth(200, 70));
-	}
 }

@@ -7,6 +7,7 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Shape;
+import java.awt.geom.Area;
 import java.awt.geom.RoundRectangle2D;
 import java.util.ArrayList;
 import java.util.List;
@@ -61,9 +62,18 @@ class ShapedBarRenderer implements BarRenderer
 
 		int mainHeight = BarRenderer.mainBarHeight(bar, r.height, appearance);
 		double fraction = bar.fraction();
-		Color health = appearance.getColorMode() == ColorMode.GRADIENT
-			? ColorMode.gradient(appearance.getLowHealthColor(), appearance.getHealthColor(), fraction)
-			: appearance.getHealthColor();
+		Color health;
+		if (bar.getSpecialHealthColor() != null)
+		{
+			// The game's own colour for this state, such as a shield, at the transparency the player chose
+			health = withAlpha(bar.getSpecialHealthColor(), appearance.getHealthColor());
+		}
+		else
+		{
+			health = appearance.getColorMode() == ColorMode.GRADIENT
+				? ColorMode.gradient(appearance.getLowHealthColor(), appearance.getHealthColor(), fraction)
+				: appearance.getHealthColor();
+		}
 		drawTrack(g, new Rectangle(r.x, r.y, r.width, mainHeight), fraction, health, queuedParts(bar, appearance),
 			appearance, breakpoints);
 
@@ -73,8 +83,14 @@ class ShapedBarRenderer implements BarRenderer
 			int border = appearance.getShape() == BarShape.OLD_SCHOOL ? appearance.getBorderWidth() : 0;
 			int y = r.y + mainHeight - border;
 			drawTrack(g, new Rectangle(r.x, y, r.width, r.height - mainHeight + border), bar.extraFraction(),
-				appearance.getExtraBarColor(), new ArrayList<>(), appearance, Breakpoints.NONE);
+				bar.getSpecialExtraColor() != null ? withAlpha(bar.getSpecialExtraColor(), appearance.getExtraBarColor())
+					: appearance.getExtraBarColor(), new ArrayList<>(), appearance, Breakpoints.NONE);
 		}
+	}
+
+	private static Color withAlpha(Color color, Color alphaFrom)
+	{
+		return new Color(color.getRed(), color.getGreen(), color.getBlue(), alphaFrom.getAlpha());
 	}
 
 	/**
@@ -110,6 +126,31 @@ class ShapedBarRenderer implements BarRenderer
 		{
 			return;
 		}
+		int lineWidth = appearance.getBreakpointGap();
+		if (lineWidth > 0 && breakpoints.length > 0 && appearance.getShape() != BarShape.OLD_SCHOOL)
+		{
+			// Cut the bar at each breakpoint, so a see-through colour splits it, then draw the lines in their colour.
+			// Old School splits itself, giving each piece its own border.
+			Rectangle lines = appearance.getShape() == BarShape.SLIM ? slimRect(r) : r;
+			List<Rectangle> cuts = breakpointLines(lines, breakpoints, lineWidth);
+			Shape clip = g.getClip();
+			Area keep = new Area(clip != null ? clip : new Rectangle(r.x - 1, r.y - 1, r.width + 2, r.height + 2));
+			for (Rectangle cut : cuts)
+			{
+				keep.subtract(new Area(cut));
+			}
+			g.setClip(keep);
+			drawShape(g, r, fraction, fill, parts, appearance, Breakpoints.NONE);
+			g.setClip(clip);
+			fillLines(g, cuts, appearance.getBreakpointColor());
+			return;
+		}
+		drawShape(g, r, fraction, fill, parts, appearance, breakpoints);
+	}
+
+	private void drawShape(Graphics2D g, Rectangle r, double fraction, Color fill, List<Part> parts,
+		BarAppearance appearance, float[] breakpoints)
+	{
 		switch (appearance.getShape())
 		{
 			case MODERN:
@@ -162,7 +203,8 @@ class ShapedBarRenderer implements BarRenderer
 		}
 	}
 
-	// Old School: flat, with a solid border; breakpoints split the bar with gaps
+	// Old School: flat, with a solid border; breakpoints split the bar into pieces, each with its own border, and the
+	// gaps between them are filled with the breakpoint colour
 
 	private static void drawOldSchool(Graphics2D g, Rectangle r, double fraction, Color fill, List<Part> parts,
 		BarAppearance appearance, float[] breakpoints)
@@ -175,6 +217,7 @@ class ShapedBarRenderer implements BarRenderer
 		int segmentStart = r.x;
 		int barEnd = r.x + r.width;
 		int count = gap > 0 ? breakpoints.length : 0;
+		List<Rectangle> gaps = new ArrayList<>(count);
 		for (int i = 0; i <= count; i++)
 		{
 			int segmentEnd;
@@ -203,11 +246,16 @@ class ShapedBarRenderer implements BarRenderer
 				fillInside(g, innerLeft, r.y + border, innerWidth, r.height - border * 2, fraction, fill, parts, appearance);
 				g.setClip(clip);
 			}
+			if (i < count)
+			{
+				gaps.add(new Rectangle(segmentEnd, r.y, gap, r.height));
+			}
 			segmentStart = nextStart;
 		}
+		fillLines(g, gaps, appearance.getBreakpointColor());
 	}
 
-	// Modern: rounded, with a soft shine on the top half and thin lines at breakpoints
+	// Modern: rounded, with a soft shine on the top half
 
 	private static void drawModern(Graphics2D g, Rectangle r, double fraction, Color fill, List<Part> parts,
 		BarAppearance appearance, float[] breakpoints)
@@ -218,7 +266,6 @@ class ShapedBarRenderer implements BarRenderer
 		Shape clip = g.getClip();
 		g.clip(outline);
 		fillInside(g, r.x, r.y, r.width, r.height, fraction, fill, parts, appearance);
-		drawBreakpointLines(g, r, breakpoints, appearance);
 		g.setPaint(new GradientPaint(0, r.y, SHINE, 0, r.y + r.height / 2f, NO_SHINE));
 		g.fillRect(r.x, r.y, r.width, (r.height + 1) / 2);
 		g.setClip(clip);
@@ -237,8 +284,7 @@ class ShapedBarRenderer implements BarRenderer
 	private static void drawSlim(Graphics2D g, Rectangle r, double fraction, Color fill, List<Part> parts,
 		BarAppearance appearance, float[] breakpoints)
 	{
-		int h = Math.max(2, Math.min(r.height, Math.round(r.height * 0.35f)));
-		Rectangle slim = new Rectangle(r.x, r.y + (r.height - h) / 2, r.width, h);
+		Rectangle slim = slimRect(r);
 		int border = Math.min(1, appearance.getBorderWidth());
 		if (border > 0)
 		{
@@ -253,7 +299,6 @@ class ShapedBarRenderer implements BarRenderer
 		Shape clip = g.getClip();
 		g.clip(inner);
 		fillInside(g, inner.x, inner.y, inner.width, inner.height, fraction, fill, parts, appearance);
-		drawBreakpointLines(g, inner, breakpoints, appearance);
 		g.setClip(clip);
 	}
 
@@ -283,21 +328,38 @@ class ShapedBarRenderer implements BarRenderer
 			fillInside(g, r.x, r.y + border, r.width, r.height - border * 2, fraction, fill, parts, appearance);
 		}
 		g.setClip(clip);
-		drawBreakpointLines(g, r, breakpoints, appearance);
 	}
 
-	private static void drawBreakpointLines(Graphics2D g, Rectangle r, float[] breakpoints, BarAppearance appearance)
+	/**
+	 * @return a line of the given width centred on each breakpoint, the height of the bar
+	 */
+	static List<Rectangle> breakpointLines(Rectangle r, float[] breakpoints, int width)
 	{
-		if (appearance.getBreakpointGap() <= 0 || breakpoints.length == 0)
-		{
-			return;
-		}
-		g.setColor(appearance.getBorderColor());
-		int width = Math.max(1, appearance.getBreakpointGap() / 2);
+		List<Rectangle> lines = new ArrayList<>(breakpoints.length);
 		for (float breakpoint : breakpoints)
 		{
 			int x = r.x + Math.round(r.width * breakpoint) - width / 2;
-			g.fillRect(x, r.y, width, r.height);
+			lines.add(new Rectangle(x, r.y, width, r.height));
 		}
+		return lines;
+	}
+
+	private static void fillLines(Graphics2D g, List<Rectangle> lines, Color color)
+	{
+		if (color.getAlpha() == 0)
+		{
+			return;
+		}
+		g.setColor(color);
+		for (Rectangle line : lines)
+		{
+			g.fillRect(line.x, line.y, line.width, line.height);
+		}
+	}
+
+	private static Rectangle slimRect(Rectangle r)
+	{
+		int h = Math.max(2, Math.min(r.height, Math.round(r.height * 0.35f)));
+		return new Rectangle(r.x, r.y + (r.height - h) / 2, r.width, h);
 	}
 }

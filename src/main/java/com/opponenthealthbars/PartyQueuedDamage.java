@@ -6,10 +6,13 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 import javax.inject.Inject;
 import javax.inject.Singleton;
+import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.NPC;
+import net.runelite.api.WorldView;
 import net.runelite.client.party.PartyMember;
 import net.runelite.client.party.PartyService;
 import net.runelite.client.util.Text;
@@ -18,6 +21,7 @@ import net.runelite.client.util.Text;
  * Shares the player's queued damage with their party, and keeps what party members share.
  * Only party members running this plugin, on the same world, take part. Accessed only from the client thread.
  */
+@Slf4j
 @Singleton
 class PartyQueuedDamage
 {
@@ -79,6 +83,7 @@ class PartyQueuedDamage
 		{
 			if (!entry.getValue().equals(sent.get(entry.getKey())))
 			{
+				log.debug("Party queued: sent {} on NPC index {}", entry.getValue(), entry.getKey());
 				partyService.send(new QueuedHitUpdate(world, entry.getKey(), entry.getValue()));
 				sent.put(entry.getKey(), entry.getValue());
 			}
@@ -109,6 +114,8 @@ class PartyQueuedDamage
 		{
 			return false;
 		}
+		log.debug("Party queued: received {} from member {} on NPC index {}", update.getDamage(), update.getMemberId(),
+			update.getNpcIndex());
 		Map<Integer, Remote> member = received.computeIfAbsent(update.getMemberId(), id -> new HashMap<>());
 		if (update.getDamage() <= 0)
 		{
@@ -170,6 +177,32 @@ class PartyQueuedDamage
 			if (remote != null)
 			{
 				parts.add(new BarData.QueuedPart(remote.damage, slots.getOrDefault(member.getKey(), 0)));
+			}
+		}
+		return parts;
+	}
+
+	/**
+	 * @return party members' queued damage on every NPC that matches, such as every NPC the game's boss bar stands for,
+	 * whether or not the player is fighting it
+	 */
+	List<BarData.QueuedPart> partsFor(Predicate<NPC> matches)
+	{
+		WorldView view = client.getTopLevelWorldView();
+		if (received.isEmpty() || view == null)
+		{
+			return Collections.emptyList();
+		}
+		List<BarData.QueuedPart> parts = new ArrayList<>(2);
+		for (Map.Entry<Long, Map<Integer, Remote>> member : received.entrySet())
+		{
+			for (Map.Entry<Integer, Remote> entry : member.getValue().entrySet())
+			{
+				NPC npc = view.npcs().byIndex(entry.getKey());
+				if (npc != null && matches.test(npc))
+				{
+					parts.add(new BarData.QueuedPart(entry.getValue().damage, slots.getOrDefault(member.getKey(), 0)));
+				}
 			}
 		}
 		return parts;
